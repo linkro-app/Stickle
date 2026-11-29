@@ -47,6 +47,24 @@ def _native_windows() -> bool:
     return QGuiApplication.platformName() == "windows"
 
 
+def below_the_window_in_front(widget: QWidget) -> None:
+    """Windows: a window just taken out of the top, put right below the window in
+    front, the one the user went to. Taken out of the top, Windows puts a window
+    above every ordinary one, and so above the program the user just clicked."""
+    if (
+        sys.platform == "win32"
+        and _native_windows()
+        and widget.testAttribute(Qt.WidgetAttribute.WA_WState_Created)
+    ):
+        from stickle.platform.windows.foreground import foreground_window
+        from stickle.platform.windows.topmost import put_below
+
+        front = foreground_window()
+        window = int(widget.winId())
+        if front and front != window:
+            put_below(window, front)
+
+
 def keep_stays_on_top(widget: QWidget) -> None:
     """After a window is shown again: as it is meant to be, whatever Qt restored."""
     if (

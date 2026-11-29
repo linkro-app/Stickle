@@ -7,6 +7,7 @@ The windows it opens (its dialogs, the system's file chooser) are kept above it
 by the system, so it stays above while the keyboard is in any of them.
 """
 
+import time
 import weakref
 from typing import cast, override
 
@@ -15,10 +16,23 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QWidget
 
 from stickle.app import file_dialogs
-from stickle.app.window_flags import keep_stays_on_top, set_stays_on_top, stays_on_top
+from stickle.app.window_flags import (
+    below_the_window_in_front,
+    keep_stays_on_top,
+    set_stays_on_top,
+    stays_on_top,
+)
 
 # Windows of their own, with no parent, and the window each was opened from.
 _openers: weakref.WeakKeyDictionary[QWidget, QWidget] = weakref.WeakKeyDictionary()
+
+# When each window was last called up (time.monotonic).
+_called_up: weakref.WeakKeyDictionary[QWidget, float] = weakref.WeakKeyDictionary()
+
+# For this long after a window is called up, the keyboard going elsewhere before
+# it has been in the window is not the user moving on: the window manager may
+# still be handing it around.
+SETTLING_S = 1.0
 
 
 def opened_from(window: QWidget, opener: QWidget) -> None:
@@ -38,6 +52,7 @@ def call_up(window: QWidget) -> None:
     owner = window.parentWidget()
     if owner is None or not (owner.isVisible() and stays_on_top(owner)):
         set_stays_on_top(window, True)
+    _called_up[window] = time.monotonic()
 
 
 class OnTopWhileInUse(QObject):
@@ -46,11 +61,13 @@ class OnTopWhileInUse(QObject):
     it is called up."""
 
     # Whether the keyboard has been in it since it was last let go. Before that,
-    # the keyboard going elsewhere is not the user moving on from it: the keys
-    # at a glance, closing for the settings, had the window manager hand the
-    # keyboard back to their note first, which sent the settings below the
-    # pinned notes. On the class too: still read once the garbage collector
-    # has cleared this one's attributes.
+    # the keyboard going elsewhere just after it was called up is not the user
+    # moving on from it: the keys at a glance, closing for the settings, had the
+    # window manager hand the keyboard back to their note first, which sent the
+    # settings below the pinned notes. Later it is: Windows may show a window
+    # called up without the keyboard, and it stayed above the program the user
+    # went to. On the class too: still read once the garbage collector has
+    # cleared this one's attributes.
     _entered = False
 
     def __init__(self, window: QWidget) -> None:
@@ -118,8 +135,12 @@ class OnTopWhileInUse(QObject):
                 self._entered = True  # in one of its windows, if not in it
                 return
             widget = _opener(widget)
-        if not self._entered:
+        called_up = _called_up.get(self._window, 0.0)
+        if not self._entered and time.monotonic() - called_up < SETTLING_S:
             return
         self._entered = False
         set_stays_on_top(self._window, False)
         self._keep()  # left for the window it belongs to, which is still above
+        owner = self._window.parentWidget()
+        if owner is None or not stays_on_top(owner.window()):
+            below_the_window_in_front(self._window)

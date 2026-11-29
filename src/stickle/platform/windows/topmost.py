@@ -17,6 +17,8 @@ HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOACTIVATE = 0x0010
+GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x0008
 
 _set_window_pos = ctypes.windll.user32.SetWindowPos
 _set_window_pos.argtypes = [
@@ -24,6 +26,9 @@ _set_window_pos.argtypes = [
     ctypes.c_int, ctypes.c_int, wintypes.UINT,
 ]  # fmt: skip
 _set_window_pos.restype = wintypes.BOOL
+_get_window_long = ctypes.windll.user32.GetWindowLongW
+_get_window_long.argtypes = [wintypes.HWND, ctypes.c_int]
+_get_window_long.restype = wintypes.LONG
 
 
 def set_topmost(window: int, on_top: bool) -> bool:
@@ -31,3 +36,13 @@ def set_topmost(window: int, on_top: bool) -> bool:
     after = HWND_TOPMOST if on_top else HWND_NOTOPMOST
     flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
     return bool(_set_window_pos(window, after, 0, 0, 0, 0, flags))
+
+
+def put_below(window: int, other: int) -> bool:
+    """A window outside the topmost band put right below other; False if other
+    is in the band (the window is below it already) or Windows refused. Placed
+    below a window of the band, it would join the band."""
+    if _get_window_long(other, GWL_EXSTYLE) & WS_EX_TOPMOST:
+        return False
+    flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+    return bool(_set_window_pos(window, other, 0, 0, 0, 0, flags))

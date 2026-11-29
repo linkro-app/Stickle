@@ -270,7 +270,7 @@ def test_from_the_tray_the_settings_stay_above_pinned_notes_until_left(
     settings.close()
 
 
-def test_a_called_up_window_is_left_only_once_the_keyboard_has_been_in_it(
+def test_a_called_up_window_is_not_left_as_the_keyboard_is_handed_back_at_once(
     qtbot: QtBot, app: App
 ) -> None:
     # The keys at a glance close for the settings, and the window manager hands
@@ -293,6 +293,22 @@ def test_a_called_up_window_is_left_only_once_the_keyboard_has_been_in_it(
     in_use.call_up(window)
     move_to(qtbot, open_note(app, "다른 메모"))
     assert stays_on_top(window)
+
+
+def test_a_called_up_window_the_keyboard_never_reached_is_left_for_another_app(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Windows showed Stickle Manager, called up by a second start, without the
+    # keyboard: it stayed above the program the user then went to.
+    window = QWidget()
+    qtbot.addWidget(window)
+    in_use.OnTopWhileInUse(window)
+    in_use.call_up(window)  # not shown: the keyboard never reaches it
+    monkeypatch.setattr(in_use, "SETTLING_S", 0.0)  # called up a while ago
+
+    move_to(qtbot, None)
+
+    assert not stays_on_top(window)
 
 
 def test_from_the_tray_about_stays_above_pinned_notes_until_left(qtbot: QtBot, app: App) -> None:
