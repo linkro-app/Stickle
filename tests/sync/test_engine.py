@@ -12,6 +12,7 @@ import pytest
 from fake_cloud import (
     DROPBOX,
     ONEDRIVE,
+    SYNOLOGY,
     WEBDAV,
     WEBDAV_IGNORING,
     WEBDAV_NO_TAGS,
@@ -583,7 +584,9 @@ def test_a_note_emptied_here_before_it_was_seen_comes_back_in_the_trash(
 
 
 @pytest.mark.parametrize(
-    ("kind", "reads"), [(DROPBOX, 0), (WEBDAV, 1)], ids=["unique tags", "tags of the second"]
+    ("kind", "reads"),
+    [(DROPBOX, 0), (WEBDAV, 1), (SYNOLOGY, 1)],
+    ids=["unique tags", "tags of the second", "no tag in the answer to a write"],
 )
 def test_what_was_put_is_read_back_only_where_tags_do_not_tell(
     devices: tuple[Device, Device], tmp_path: Path, kind: Kind, reads: int
