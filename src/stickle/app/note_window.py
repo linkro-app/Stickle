@@ -34,6 +34,8 @@ from PySide6.QtGui import (
     QContextMenuEvent,
     QDesktopServices,
     QFocusEvent,
+    QFont,
+    QFontMetrics,
     QGuiApplication,
     QHelpEvent,
     QIcon,
@@ -569,6 +571,33 @@ class TitleBar(QWidget):
         layout.addWidget(self.pin_button)
         layout.addWidget(self.menu_button)
         layout.addWidget(self.close_button)
+        self._fit_title()
+
+    def _fit_title(self) -> None:
+        """Its letters no taller than the bar has room for: a little smaller
+        where they are (lines spaced more, as some systems' Korean letters are),
+        the note's size the same everywhere."""
+        room = TITLE_BAR_HEIGHT
+        layout = self.layout()
+        if layout is not None:
+            margins = layout.contentsMargins()
+            room -= margins.top() + margins.bottom()
+        font = QFont(self.font())
+        while QFontMetrics(font).height() > room:
+            if font.pointSizeF() > 6:
+                font.setPointSizeF(font.pointSizeF() * 0.95)
+            elif font.pixelSize() > 8:
+                font.setPixelSize(font.pixelSize() - 1)
+            else:
+                break
+        self.title.setFont(font)
+        self._elide()
+
+    @override
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._fit_title()
 
     def _button(self) -> FlatButton:
         button = FlatButton(self)

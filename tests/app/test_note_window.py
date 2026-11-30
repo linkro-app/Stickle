@@ -3,7 +3,15 @@ from typing import override
 
 import pytest
 from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt
-from PySide6.QtGui import QContextMenuEvent, QIcon, QImage, QPalette, QRegion
+from PySide6.QtGui import (
+    QContextMenuEvent,
+    QFont,
+    QFontMetrics,
+    QIcon,
+    QImage,
+    QPalette,
+    QRegion,
+)
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
@@ -103,6 +111,50 @@ def test_title_bar_is_slim_and_its_buttons_small(qtbot: QtBot) -> None:
     for button in (bar.pin_button, bar.menu_button, bar.close_button):
         assert button.size() == QSize(BUTTON_SIZE, BUTTON_SIZE)
         assert button.iconSize() == QSize(ICON_SIZE, ICON_SIZE)
+
+
+def _titled_with_letters(qtbot: QtBot, scale: float) -> NoteWindow:
+    """A note with its title on its bar, its bar's letters scale times as large."""
+    window = NoteWindow()
+    qtbot.addWidget(window)
+    bar = window.title_bar
+    letters = QFont(bar.font())
+    letters.setPointSizeF(bar.font().pointSizeF() * scale)
+    bar.setFont(letters)
+    bar.set_title("Shopping")
+    bar.title.show()  # as on a folded or a secret note
+    window.show()
+    QApplication.processEvents()
+    return window
+
+
+def test_the_title_keeps_its_letters_where_they_fit_the_bar(qtbot: QtBot) -> None:
+    window = _titled_with_letters(qtbot, 1.0)
+    bar = window.title_bar
+    assert QFontMetrics(bar.font()).height() <= bar.title.height()  # here they fit
+
+    assert bar.title.font().pointSizeF() == bar.font().pointSizeF()
+
+
+def test_letters_taller_than_the_bar_has_room_for_are_made_a_little_smaller(
+    qtbot: QtBot,
+) -> None:
+    # As Ubuntu's and Fedora's Korean letters, their lines spaced more.
+    window = NoteWindow()
+    qtbot.addWidget(window)
+    bar = window.title_bar
+    letters = QFont(bar.font())
+    while QFontMetrics(letters).height() <= TITLE_BAR_HEIGHT:
+        letters.setPointSizeF(letters.pointSizeF() * 1.2)
+    bar.setFont(letters)
+    bar.set_title("Shopping")
+    bar.title.show()  # as on a folded or a secret note
+    window.show()
+    QApplication.processEvents()
+
+    assert QFontMetrics(bar.title.font()).height() <= bar.title.height() < TITLE_BAR_HEIGHT
+    assert bar.title.font().pointSizeF() < letters.pointSizeF()
+    assert bar.height() == TITLE_BAR_HEIGHT  # the note the same size everywhere
 
 
 @pytest.mark.parametrize("scale", ICON_SCALES)
