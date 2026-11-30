@@ -60,6 +60,7 @@ from stickle.core.clock import Clock, Clocks, stamp_of, utc_now
 from stickle.core.layout import Place, Rect, place_of
 from stickle.crypto.keyfile import KeyFileError, WrongPasswordError
 from stickle.crypto.recovery import WrongRecoveryKeyError, pair_id
+from stickle.crypto.recovery import generate as generate_recovery_key
 from stickle.crypto.secret_notes import RESET, NotKeptForRecoveryKeyError, seal_text
 from stickle.data import sync_connection, sync_state
 from stickle.data.backups import (
@@ -817,29 +818,56 @@ def recovery_keys(
     fits: Callable[[bytes], bool] = fits_any,
 ) -> RecoveryKeys | None:
     """Making recovery keys for the key that opened the notes (none in measurement
-    mode); each one made noted in changes, to be told later. With secret notes,
-    their key is sealed for the new one once fits shows it opens them. A new one
-    counts as kept only once the user says so (kept): stopped on the way, or its
-    window closed without it, the one before may open nothing any more."""
+    mode). A new one is only shown at first: put in place once the user says
+    they keep it (kept), noted in changes then, to be told later; with secret
+    notes their key, once fits shows it opens them, is sealed for it then too.
+    Its window closed without it, or Stickle stopped before, nothing changed:
+    the one before opens all still."""
     if unlock is None or unlock.opened_key is None or settings is None:
         return None
     key = unlock.opened_key
     kept = kept_recovery_key(unlock, settings)
+    shown: list[tuple[str, bytearray | None]] = []  # the new one, not kept yet
 
-    def made(recovery_key: str) -> str:
-        if changes is not None:
-            changes.note("recovery_key")
-        return recovery_key
+    def discard() -> None:
+        for _recovery_key, secret in shown:
+            if secret is not None:
+                secret[:] = bytes(len(secret))
+        shown.clear()
 
     def make() -> str:
-        kept.forget()
-        return made(unlock.make_recovery_key(key))
+        discard()
+        recovery_key = generate_recovery_key()
+        shown.append((recovery_key, None))
+        return recovery_key
 
     def make_with_secret(secret_key: bytes) -> str:
         if not fits(secret_key):
             raise NotKeptForRecoveryKeyError("the key opens no secret note")
-        kept.forget()
-        return made(unlock.make_recovery_key(key, secret_key))
+        discard()
+        recovery_key = generate_recovery_key()
+        shown.append((recovery_key, bytearray(secret_key)))
+        return recovery_key
+
+    def keep() -> None:
+        """The one shown is kept: in place now (failing, still shown), then noted.
+        None is said to be kept meanwhile: stopped in between, B may have it."""
+        if shown:
+            recovery_key, secret = shown[0]
+            was_kept = kept.is_kept()
+            kept.forget()
+            try:
+                unlock.put_recovery_key(
+                    key, recovery_key, None if secret is None else bytes(secret)
+                )
+            except KeyFileError, OSError:
+                if was_kept:
+                    kept.keep()  # B went back: the one before, kept as it was
+                raise
+            discard()
+            if changes is not None:
+                changes.note("recovery_key")
+        kept.keep()
 
     def upgrade(typed: str) -> None:
         unlock.upgrade_recovery_key(typed)
@@ -853,13 +881,14 @@ def recovery_keys(
     return RecoveryKeys(
         exists=lambda: unlock.has_recovery_key,
         make=make,
-        kept=kept.keep,
+        kept=keep,
         made_at=lambda: unlock.recovery_key_made_at,
         was_kept=kept.is_kept,
         make_with_secret=make_with_secret,
         is_old=lambda: unlock.recovery_key_is_old,
         upgrade=upgrade,
         confirm=confirm,
+        discard=discard,
     )
 
 
@@ -1635,7 +1664,8 @@ def run(
                     NoteRepository(connection, clocks.stamp, clocks.millis),
                     Settings(connection),
                     kept_recovery_key(opened, Settings(connection)),
-                    lambda: opened.make_recovery_key(key),
+                    generate_recovery_key,
+                    lambda recovery_key: opened.put_recovery_key(key, recovery_key),
                     autostart,
                     app_list,
                     translations=translations,
@@ -1707,7 +1737,8 @@ def run(
                     Settings(connection),
                     kept_recovery_key(offering, Settings(connection)),
                     repository,
-                    lambda: offering.make_recovery_key(opened_key),
+                    generate_recovery_key,
+                    lambda recovery_key: offering.put_recovery_key(opened_key, recovery_key),
                     secret_notes_on=lambda: offering.has_secret_notes,
                 )
                 # Out of the saving in progress: the offer is a window of its own.

@@ -729,8 +729,11 @@ class SettingsWindow(QDialog):
         finally:
             if secret_key is not None:
                 secret_key[:] = bytes(len(secret_key))
-        if show_recovery_key(RecoveryKeyDialog(recovery_key, self)):
-            self._recovery.kept()
+        dialog = RecoveryKeyDialog(
+            recovery_key, self, keep=self._recovery.kept, previous=self._recovery.was_kept()
+        )
+        if not show_recovery_key(dialog):  # kept, it is in place now
+            self._recovery.discard()
         self.refresh()  # its date
 
     def dates(self) -> str:

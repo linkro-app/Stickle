@@ -201,7 +201,9 @@ def test_changes_made_in_the_settings_are_noted_but_not_at_the_first_start(
     recovery = application.recovery_keys(unlock, Settings(connection), changes)
     assert settings_page is not None and recovery is not None
     settings_page.change("correct horse battery staple", "another phrase to remember well")
-    recovery.make()
+    recovery.make()  # shown only: nothing changed yet
+    assert changes.to_tell() == []
+    recovery.kept()  # kept: in place, so a change
 
     changes.due()
     assert [c.what for c in changes.to_tell()] == ["master_password_changed", "recovery_key"]

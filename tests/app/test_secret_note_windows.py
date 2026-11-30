@@ -1463,6 +1463,7 @@ def test_not_turned_on_until_a_recovery_key_is_kept(
 
     def keep(window: RecoveryKeyDialog) -> bool:
         shown.append(window.panel.recovery_key)
+        window.accept()  # Done: kept, and so put in place
         return True
 
     monkeypatch.setattr(secret_dialogs, "show_recovery_key", keep)
@@ -1558,6 +1559,7 @@ def test_without_a_recovery_key_one_is_made_before_turning_on(
 
     def keep(window: RecoveryKeyDialog) -> bool:
         shown.append(window.panel.recovery_key)
+        window.accept()  # Done: kept, and so put in place
         return True
 
     monkeypatch.setattr(secret_dialogs, "show_recovery_key", keep)
@@ -1763,6 +1765,7 @@ def test_a_new_recovery_key_asks_their_password_and_opens_them_too(
 
     def keep(window: RecoveryKeyDialog) -> bool:
         shown.append(window.panel.recovery_key)
+        window.accept()  # Done: kept, and so put in place
         return True
 
     monkeypatch.setattr(settings_window.QMessageBox, "question", yes)

@@ -703,7 +703,8 @@ def test_a_new_recovery_key_kept_lets_it_start(
     state = Keys(there=False)
     bench = make_bench(qtbot, state)
 
-    def shown(_dialog: RecoveryKeyDialog) -> bool:
+    def shown(dialog: RecoveryKeyDialog) -> bool:
+        dialog.accept()  # Done: kept, and so put in place
         return True
 
     monkeypatch.setattr("stickle.app.turn_on_sync.show_recovery_key", shown)

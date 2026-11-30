@@ -30,13 +30,17 @@ class RecoveryOffer:
         kept: KeptRecoveryKey,
         notes: NoteRepository,
         make_recovery_key: Callable[[], str],
+        put_recovery_key: Callable[[str], None],
         show: Callable[[RecoveryKeyDialog], bool] = _exec,
         secret_notes_on: Callable[[], bool] = lambda: False,
     ) -> None:
+        """make_recovery_key: a new one to show, nothing written; put_recovery_key:
+        it in place, once the user keeps it (KeyFileError, OSError)."""
         self._settings = settings
         self._kept = kept
         self._notes = notes
         self._make = make_recovery_key
+        self._put = put_recovery_key
         self._show = show
         self._secret_notes_on = secret_notes_on
 
@@ -62,8 +66,12 @@ class RecoveryOffer:
             "Your notes are adding up. You skipped the recovery key at first start: this "
             "is a new one. Keep it now if you can; Stickle will not ask again.",
         )
-        if self._show(RecoveryKeyDialog(recovery_key, reason=reason)):
+
+        def keep() -> None:
+            self._put(recovery_key)
             self._kept.keep()
+
+        if self._show(RecoveryKeyDialog(recovery_key, reason=reason, keep=keep)):
             log.info("recovery key kept when offered again")
         else:
             log.info("recovery key skipped again; not offered any more")

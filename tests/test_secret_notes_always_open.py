@@ -388,6 +388,10 @@ class SecretNotesMachine(RuleBasedStateMachine):
 
         self.patches = contextlib.ExitStack()
         self.patches.enter_context(mock.patch.object(unlocking, "generate_recovery_key", generate))
+        # A new one is made where it is shown, put in place once kept.
+        self.patches.enter_context(
+            mock.patch.object(application, "generate_recovery_key", generate)
+        )
         self.patches.enter_context(
             mock.patch.multiple(recovery, OPSLIMIT=FAST[0], MEMLIMIT=FAST[1])
         )
@@ -703,14 +707,16 @@ class SecretNotesMachine(RuleBasedStateMachine):
                 if key is None or make_with_secret is None:
                     return
                 make = lambda: make_with_secret(key)  # noqa: E731
-            try:
-                made = make()
-            except OSError, KeyFileError:
-                return  # "could not be saved"
+            made = make()  # shown: nothing written yet
             if writes.step():
-                return  # its window closed without saying it is kept
+                self.recovery.discard()
+                return  # its window closed without saying it is kept: nothing changed
+            try:
+                self.recovery.kept()  # Done: put in place now
+            except OSError, KeyFileError:
+                self.recovery.discard()
+                return  # "could not be saved": the one before, as it was
             self.old_recovery_key = False
-            self.recovery.kept()
             self.recovery_keys = [made] if writes.clean else [*self.recovery_keys, made]
 
     @precondition(swarm("type_old_recovery_key", lambda self: self.old_recovery_key))

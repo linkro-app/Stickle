@@ -24,7 +24,7 @@ from stickle.crypto.sealed import SealedSlot
 from stickle.crypto.secret_notes import NotKeptForRecoveryKeyError
 from stickle.crypto.vault_keys import RECOVERY_KEY
 from stickle.data.schema import open_store
-from stickle.data.settings import RECOVERY_KEY_KEPT, Settings
+from stickle.data.settings import Settings
 from stickle.unlock import Unlock
 
 
@@ -172,12 +172,11 @@ def test_the_new_recovery_key_not_written_the_old_one_still_opens_everything(
     assert unlock.secret_notes_pair_aside is None  # nothing told of it
 
 
-def test_their_key_not_sealed_for_the_new_one_it_is_the_one_to_keep_all_the_same(
+def test_the_last_write_failing_b_goes_back_and_the_one_before_opens_all(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The last write failing, the new pair is B's: it is the one shown and
-    # kept. The old one opens the secret notes till their password does, and
-    # seals them for the new one.
+    # Their key not sealed for the new pair, the new one is not put in place:
+    # B goes back to the pair of before, whose recovery key opens all still.
     unlock = unlocked(tmp_path)
     first = unlock.make_recovery_key(KEY)
     key = unlock.turn_on_secret_notes(SECRET)
@@ -186,16 +185,12 @@ def test_their_key_not_sealed_for_the_new_one_it_is_the_one_to_keep_all_the_same
         raise OSError("disk full")
 
     monkeypatch.setattr("stickle.crypto.secret_notes.keep_for_recovery_key", cut_off)
-    second = unlock.make_recovery_key(KEY, key)
+    with pytest.raises(OSError):
+        unlock.put_recovery_key(KEY, recovery.generate(), key)
     monkeypatch.undo()
 
-    assert unlock.open_with_recovery_key(second) == KEY
+    assert unlock.open_with_recovery_key(first) == KEY
     assert unlock.open_secret_notes_with_recovery_key(first) == key
-    assert unlock.secret_notes_pair_aside is None
-    unlock.keep_secret_notes_for_recovery_key(unlock.open_secret_notes(SECRET))
-    assert unlock.open_secret_notes_with_recovery_key(second) == key
-    with pytest.raises(WrongRecoveryKeyError):
-        unlock.open_secret_notes_with_recovery_key(first)
 
 
 class _Stopped(BaseException):
@@ -275,11 +270,11 @@ def test_stopped_then_the_others_recovery_key_taken_the_one_before_still_opens_t
 
 
 @pytest.mark.parametrize("secret_notes", [False, True])
-def test_a_new_recovery_key_counts_as_kept_only_once_the_user_says_so(
+def test_a_new_recovery_key_is_put_in_place_only_once_the_user_keeps_it(
     tmp_path: Path, secret_notes: bool
 ) -> None:
-    # Stopped once it is written, or its window closed without saying so, the
-    # user has not got it, and the one before opens nothing any more.
+    # Shown, and its window closed without saying it is kept (or Stickle
+    # stopped meanwhile): nothing changed, the one before opens all still.
     unlock = unlocked(tmp_path)
     connection = open_store(tmp_path / "notes.db", KEY)
     settings = Settings(connection)
@@ -287,18 +282,76 @@ def test_a_new_recovery_key_counts_as_kept_only_once_the_user_says_so(
     assert keys is not None and keys.make_with_secret is not None
     first = keys.make()
     keys.kept()
-    assert settings.get(RECOVERY_KEY_KEPT)
+    secret = unlock.turn_on_secret_notes(SECRET) if secret_notes else None
 
-    if secret_notes:
-        keys.make_with_secret(unlock.turn_on_secret_notes(SECRET))
-    else:
-        keys.make()
+    second = keys.make_with_secret(secret) if secret is not None else keys.make()
 
-    assert not settings.get(RECOVERY_KEY_KEPT)
+    assert keys.was_kept()  # still the one before
+    assert unlock.open_with_recovery_key(first) == KEY
+    with pytest.raises(WrongRecoveryKeyError):
+        unlock.open_with_recovery_key(second)
+    if secret is not None:
+        assert unlock.open_secret_notes_with_recovery_key(first) == secret
+
+    keys.kept()
+
+    assert keys.was_kept()
+    assert unlock.open_with_recovery_key(second) == KEY
     with pytest.raises(WrongRecoveryKeyError):
         unlock.open_with_recovery_key(first)
+    if secret is not None:
+        assert unlock.open_secret_notes_with_recovery_key(second) == secret
+    connection.close()
+
+
+def test_a_new_recovery_key_let_go_of_leaves_all_as_it_was(tmp_path: Path) -> None:
+    unlock = unlocked(tmp_path)
+    connection = open_store(tmp_path / "notes.db", KEY)
+    settings = Settings(connection)
+    keys = application.recovery_keys(unlock, settings)
+    assert keys is not None and keys.make_with_secret is not None
+    first = keys.make()
     keys.kept()
-    assert settings.get(RECOVERY_KEY_KEPT)
+    secret = unlock.turn_on_secret_notes(SECRET)
+    keys.make_with_secret(secret)
+
+    keys.discard()  # Later
+    keys.kept()  # nothing shown any more: the one there, kept as it was
+
+    assert unlock.open_with_recovery_key(first) == KEY
+    assert unlock.open_secret_notes_with_recovery_key(first) == secret
+    assert keys.was_kept()
+    connection.close()
+
+
+def _disk_full(*_args: object) -> None:
+    raise OSError("disk full")
+
+
+def test_kept_the_last_write_failing_it_is_still_to_keep_and_the_one_before_opens_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unlock = unlocked(tmp_path)
+    connection = open_store(tmp_path / "notes.db", KEY)
+    settings = Settings(connection)
+    keys = application.recovery_keys(unlock, settings)
+    assert keys is not None and keys.make_with_secret is not None
+    first = keys.make()
+    keys.kept()
+    secret = unlock.turn_on_secret_notes(SECRET)
+    second = keys.make_with_secret(secret)
+
+    monkeypatch.setattr("stickle.crypto.secret_notes.keep_for_recovery_key", _disk_full)
+    with pytest.raises(OSError):
+        keys.kept()  # Done: not saved, the window stays
+    monkeypatch.undo()
+
+    assert unlock.open_with_recovery_key(first) == KEY
+    assert unlock.open_secret_notes_with_recovery_key(first) == secret
+    assert keys.was_kept()  # the one before, as it was
+    keys.kept()  # Done again: saved now
+    assert unlock.open_with_recovery_key(second) == KEY
+    assert unlock.open_secret_notes_with_recovery_key(second) == secret
     connection.close()
 
 

@@ -9,7 +9,7 @@ from pytestqt.qtbot import QtBot
 from test_master_password import GOOD, Master, fill
 from test_startup_dialogs import FAST, Backend, store_of
 
-from stickle.app import application, secret_dialogs
+from stickle.app import application, recovery_key_dialog, secret_dialogs
 from stickle.app.master_password import CheckMasterPasswordDialog, MasterPasswordDialog
 from stickle.app.password_dialog import PasswordDialog
 from stickle.app.recovery_key_dialog import (
@@ -153,7 +153,13 @@ def test_the_recovery_key_typed_is_kept_no_longer(qtbot: QtBot) -> None:
     assert typed(dialog) == []
 
 
-def test_a_recovery_key_shown_is_kept_no_longer_once_closed(qtbot: QtBot) -> None:
+def test_a_recovery_key_shown_is_kept_no_longer_once_closed(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def skip(*_args: object) -> bool:
+        return True
+
+    monkeypatch.setattr(recovery_key_dialog, "ask_without_it", skip)
     dialog = RecoveryKeyDialog(RECOVERY_KEY)
     qtbot.addWidget(dialog)
     assert dialog.panel.key.text() == RECOVERY_KEY

@@ -1,6 +1,7 @@
 """Getting back to the notes with the recovery key, and making a new one."""
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ from test_startup_dialogs import (
     type_and_accept,
 )
 
-from stickle.app import settings_window
+from stickle.app import recovery_key_dialog, settings_window
 from stickle.app.i18n import Translations
 from stickle.app.notes import NoteManager
 from stickle.app.password_dialog import PasswordDialog
@@ -286,7 +287,8 @@ def test_a_new_recovery_key_replaces_the_old_one_after_asking(
 
     def show(dialog: RecoveryKeyDialog) -> bool:
         shown.append(dialog.panel.recovery_key)
-        return True  # Done
+        dialog.accept()  # Done: kept, and so put in place
+        return True
 
     monkeypatch.setattr(QMessageBox, "question", question)
     monkeypatch.setattr(settings_window, "show_recovery_key", show)
@@ -390,3 +392,63 @@ def test_the_recovery_key_window_shows_it_named(qtbot: QtBot) -> None:
     assert not dialog.panel.qr.pixmap().isNull()
     assert dialog.panel.qr.accessibleName() == "The recovery key as a QR code"
     assert "opens nothing" in dialog.panel.qr_note.text()
+
+
+def _a_new_one(
+    qtbot: QtBot, previous: bool, keep: Callable[[], object] | None = None
+) -> RecoveryKeyDialog:
+    dialog = RecoveryKeyDialog(generate(), keep=keep, previous=previous)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+@pytest.mark.parametrize("previous", [True, False], ids=["one before", "none before"])
+def test_later_asks_first_whether_to_go_on_without_the_key_shown(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, previous: bool
+) -> None:
+    asked: list[tuple[bool, bool]] = []
+    answers = [False, True]  # Go back, then go on without it
+
+    def ask(_parent: object, before: bool, starting: bool) -> bool:
+        asked.append((before, starting))
+        return answers.pop(0)
+
+    monkeypatch.setattr(recovery_key_dialog, "ask_without_it", ask)
+    dialog = _a_new_one(qtbot, previous)
+    ended: list[int] = []
+    dialog.finished.connect(ended.append)
+
+    dialog.later_button.click()  # Go back
+    assert ended == []
+    QTest.keyClick(dialog, Qt.Key.Key_Escape)  # Esc is Later too
+    assert ended == [QDialog.DialogCode.Rejected]
+    assert asked == [(previous, False), (previous, False)]
+
+
+def test_done_failing_to_save_says_so_and_stays_on_the_key(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    warned: list[str] = []
+
+    def warn(_parent: object, _title: str, text: str) -> None:
+        warned.append(text)
+
+    monkeypatch.setattr(recovery_key_dialog.QMessageBox, "warning", warn)
+    tries: list[None] = []
+
+    def keep() -> None:
+        tries.append(None)
+        if len(tries) == 1:
+            raise OSError("disk full")
+
+    dialog = _a_new_one(qtbot, True, keep)
+    ended: list[int] = []
+    dialog.finished.connect(ended.append)
+    dialog.panel.kept.setChecked(True)
+
+    dialog.done_button.click()
+    assert ended == [] and warned == [
+        "It could not be saved. Your previous recovery key stays in use."
+    ]
+    dialog.done_button.click()
+    assert ended == [QDialog.DialogCode.Accepted] and len(tries) == 2

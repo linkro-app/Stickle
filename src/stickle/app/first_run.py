@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QRadioButton,
     QStackedWidget,
@@ -31,6 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app import recovery_key_dialog
 from stickle.app.app_list import switch_app_list
 from stickle.app.button_rows import ButtonRow
 from stickle.app.i18n import LANGUAGES, Translations
@@ -38,6 +40,7 @@ from stickle.app.master_password import MasterPasswordDialog, MasterPasswords
 from stickle.app.recovery_key_dialog import RecoveryKeyPanel
 from stickle.app.support import site_page
 from stickle.app.tray import switch_autostart
+from stickle.crypto.keyfile import KeyFileError
 from stickle.data.notes import NoteRepository
 from stickle.data.settings import (
     APP_MENU_ASKED,
@@ -130,8 +133,12 @@ class FirstRunDialog(QDialog):
         login_may_be_blocked: bool = False,
         master: MasterPasswords | None = None,
         later_allowed: bool = True,
+        keep: Callable[[], object] | None = None,
     ) -> None:
+        """keep puts the recovery key shown in place on Done (failing, the window
+        stays): until then nothing of it is written."""
         super().__init__(parent)
+        self._keep = keep
         self._offers = (offer_start_at_login, offer_app_list)
         self._translations = translations
         self._master = master
@@ -320,9 +327,25 @@ class FirstRunDialog(QDialog):
         self.retranslate()
 
     @override
+    def accept(self) -> None:
+        if self.went_on and self._keep is not None:
+            try:
+                self._keep()
+            except (KeyFileError, OSError) as error:
+                log.error("the recovery key kept was not put in place: %s", type(error).__name__)
+                QMessageBox.warning(
+                    self, "Stickle", self.tr("The recovery key could not be saved.")
+                )
+                return
+        super().accept()
+
+    @override
     def reject(self) -> None:
         # Esc and the close button are "Later" too: not where there is no later.
         if self.went_on and not self._later_allowed:
+            return
+        # The key seen is not kept, nor used: asked first.
+        if self.went_on and not recovery_key_dialog.ask_without_it(self, False, True):
             return
         super().reject()
 
@@ -351,6 +374,7 @@ def welcome(
     settings: Settings,
     kept: KeptRecoveryKey,
     make_recovery_key: Callable[[], str],
+    put_recovery_key: Callable[[str], None],
     autostart: Autostart | None,
     app_list: AppMenuEntry | None,
     ask: Callable[[FirstRunDialog], object] = FirstRunDialog.exec,
@@ -359,7 +383,9 @@ def welcome(
     master: MasterPasswords | None = None,
     later_allowed: bool = True,
 ) -> FirstRunChoices:
-    """The first start: the choices, carried out, then the sample note."""
+    """The first start: the choices, carried out, then the sample note. The
+    recovery key shown (make_recovery_key: nothing written) is put in place
+    (put_recovery_key) only once the user keeps it."""
     try:
         recovery_key = make_recovery_key()
     except OSError as error:
@@ -375,6 +401,7 @@ def welcome(
         login_may_be_blocked=login_may_be_blocked,
         master=master,
         later_allowed=later_allowed,
+        keep=lambda: put_recovery_key(recovery_key),
     )
     ask(dialog)
     choices = dialog.choices()

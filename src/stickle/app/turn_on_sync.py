@@ -1469,8 +1469,11 @@ class TurnOnSync(QDialog):
             log.error("could not make a recovery key: %s", type(error).__name__)
             self._fail(self.tr("The recovery key could not be saved."))
             return
-        if show_recovery_key(RecoveryKeyDialog(recovery_key, self)):
-            recovery.kept()
+        dialog = RecoveryKeyDialog(
+            recovery_key, self, keep=recovery.kept, previous=recovery.was_kept()
+        )
+        if not show_recovery_key(dialog):  # kept, it is in place now
+            recovery.discard()
         self._recovery_shown()
 
     def _recovery_shown(self) -> None:

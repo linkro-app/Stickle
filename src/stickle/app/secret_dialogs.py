@@ -408,8 +408,11 @@ class TurnOnDialog(_PasswordWindow):
             log.error("could not make a recovery key: %s", type(error).__name__)
             self.show_error(self.tr("The recovery key could not be saved."), self.password)
             return
-        if show_recovery_key(RecoveryKeyDialog(recovery_key, self)):
-            recovery.kept()
+        dialog = RecoveryKeyDialog(
+            recovery_key, self, keep=recovery.kept, previous=recovery.was_kept()
+        )
+        if not show_recovery_key(dialog):  # kept, it is in place now
+            recovery.discard()
         self.show_recovery_state()
 
     @override

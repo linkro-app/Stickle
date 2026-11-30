@@ -24,7 +24,7 @@ import apsw
 
 from stickle.core.clock import Clock, utc_now
 from stickle.crypto import following, secret_notes
-from stickle.crypto.key_files import A, C, KeyFiles
+from stickle.crypto.key_files import A, B, C, KeyFiles
 from stickle.crypto.keyfile import (
     MEMLIMIT,
     OPSLIMIT,
@@ -275,33 +275,43 @@ class Unlock:
         self._unreadable = False
 
     def make_recovery_key(self, key: bytes, secret_key: bytes | None = None) -> str:
-        """A new recovery key for key (known to open the database); the old one
-        stops working. With secret notes, their key (known to open them) is
-        sealed for it too, last: the pair of before kept aside by it first, so
-        that should Stickle stop in between, the recovery key of before still
-        opens them (as when another computer's is taken). Should the last write
-        fail, the new one is B's all the same, and is the one to keep: the
-        secret notes are sealed for it once opened with their password
-        (keep_secret_notes_for_recovery_key), the one of before opening them
-        meanwhile."""
+        """A new recovery key, put in place at once (put_recovery_key)."""
         recovery_key = generate_recovery_key()
+        self.put_recovery_key(key, recovery_key, secret_key)
+        return recovery_key
+
+    def put_recovery_key(
+        self, key: bytes, recovery_key: str, secret_key: bytes | None = None
+    ) -> None:
+        """recovery_key (made, shown, and kept by the user now) in place for key
+        (known to open the database); the old one stops working. With secret
+        notes, their key (known to open them) is sealed for it too, last: the
+        pair of before kept aside by it first, so that should Stickle stop in
+        between, the recovery key of before still opens them (as when another
+        computer's is taken). Should any write fail, B goes back to the one of
+        before and the failure is raised: that one opens all still."""
         slot = make_recovery_slot(key, recovery_key, self._clock())
-        if not self.has_secret_notes or secret_key is None:
-            if self.has_secret_notes:
-                log.warning("new recovery key made without the secret notes' key")
-            save_recovery_slot(self.files, slot)
-            return recovery_key
-        before = self._recovery_pair()
-        if before is not None:
-            secret_notes.keep_pair_aside(self.files, before, before_sync=False, made_here=True)
-        save_recovery_slot(self.files, slot)
         try:
+            b_before = self.files.load(B)
+        except KeyFileError:
+            b_before = None  # damaged: set aside by the saving, not to go back to
+        try:
+            if not self.has_secret_notes or secret_key is None:
+                if self.has_secret_notes:
+                    log.warning("new recovery key made without the secret notes' key")
+                save_recovery_slot(self.files, slot)
+                return
+            before = self._recovery_pair()
+            if before is not None:
+                secret_notes.keep_pair_aside(self.files, before, before_sync=False, made_here=True)
+            save_recovery_slot(self.files, slot)
             secret_notes.keep_for_recovery_key(self.files, secret_key, slot.public)
         except (KeyFileError, OSError) as error:
-            log.warning(
-                "secret notes not kept for the new recovery key yet: %s", type(error).__name__
-            )
-        return recovery_key
+            # Any of it failing (B's second copy, say), B goes back as a whole.
+            log.warning("new recovery key not put in place: %s", type(error).__name__)
+            if b_before is not None:
+                self.files.save(B, dict(b_before))
+            raise
 
     def _recovery_pair(self) -> SealedSlot | None:
         """The recovery key's pair; None without one, or for one from before 0.6."""

@@ -26,3 +26,14 @@ def secret_taken_back() -> Iterator[None]:
     from stickle.platform.clipboard import take_back_secret
 
     take_back_secret()
+
+
+def _asked_unexpectedly(*_args: object) -> bool:
+    pytest.fail("a recovery key shown was left without being kept: the question was not expected")
+
+
+@pytest.fixture(autouse=True)
+def no_question_unanswered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leaving a recovery key shown asks first, in a window of its own that would
+    wait for an answer for ever here: a test that goes there answers it itself."""
+    monkeypatch.setattr("stickle.app.recovery_key_dialog.ask_without_it", _asked_unexpectedly)

@@ -24,19 +24,27 @@ class Offer:
         self.notes = NoteRepository(connection)
         self.settings = Settings(connection)
         self.shown: list[RecoveryKeyDialog] = []
+        self.keys_shown: list[str] = []  # as shown: let go of once the window is done
         self.made: list[str] = []
         self._answer = answer
         self.key_id = "a" * 64  # the one made at first start
         self.kept = KeptRecoveryKey(self.settings, lambda: self.key_id)
-        self.offer = RecoveryOffer(self.settings, self.kept, self.notes, self.make, self.show)
+        self.offer = RecoveryOffer(
+            self.settings, self.kept, self.notes, self.make, self.put, show=self.show
+        )
 
     def make(self) -> str:
-        self.made.append(generate())
-        self.key_id = hashlib.sha256(self.made[-1].encode()).hexdigest()
+        self.made.append(generate())  # shown only
         return self.made[-1]
+
+    def put(self, recovery_key: str) -> None:
+        self.key_id = hashlib.sha256(recovery_key.encode()).hexdigest()
 
     def show(self, dialog: RecoveryKeyDialog) -> bool:
         self.shown.append(dialog)
+        self.keys_shown.append(dialog.panel.recovery_key)
+        if self._answer:
+            dialog.accept()  # Done: kept, and so put in place
         return self._answer
 
 
@@ -70,7 +78,7 @@ def test_offered_at_five_notes_with_the_reason(connection: apsw.Connection) -> N
 
     assert len(offer.shown) == 1
     dialog = offer.shown[0]
-    assert dialog.panel.recovery_key == offer.made[0]
+    assert offer.keys_shown == offer.made
     assert "will not ask again" in dialog.reason.text()
     assert not dialog.reason.isHidden()
     assert offer.kept.is_kept()  # the new one
@@ -136,7 +144,8 @@ def test_not_offered_once_there_are_secret_notes(connection: apsw.Connection) ->
         offer.kept,
         offer.notes,
         offer.make,
-        offer.show,
+        offer.put,
+        show=offer.show,
         secret_notes_on=lambda: True,
     )
     notes(offer, NOTES_WORTH_KEEPING)

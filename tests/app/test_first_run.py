@@ -9,6 +9,7 @@ import pytest
 from pytestqt.qtbot import QtBot
 from qt_said import qt_said
 
+from stickle.app import recovery_key_dialog
 from stickle.app.first_run import FirstRunDialog, sample_note, welcome
 from stickle.app.i18n import Translations
 from stickle.crypto.key_files import KeyFiles
@@ -54,9 +55,10 @@ class Place:
         return None if slot is None else recovery_key_id(slot)
 
     def make_recovery_key(self) -> str:
-        recovery_key = generate()
+        return generate()  # shown only: written once kept
+
+    def put_recovery_key(self, recovery_key: str) -> None:
         write_recovery(KeyFiles(self.folder), KEY, recovery_key, "2026-10-26T00:00:00.000Z")
-        return recovery_key
 
     def welcome(
         self,
@@ -73,11 +75,25 @@ class Place:
             self.settings,
             self.kept,
             self.make_recovery_key,
+            self.put_recovery_key,
             self.autostart if offers else None,
             self.app_list if offers else None,
             record,
             login_may_be_blocked=login_may_be_blocked,
         )
+
+
+@pytest.fixture(autouse=True)
+def without_it_skipped(monkeypatch: pytest.MonkeyPatch) -> list[tuple[bool, bool]]:
+    """Later asks first: answered "Skip" here (what was asked, kept)."""
+    asked: list[tuple[bool, bool]] = []
+
+    def skip(_parent: object, previous: bool, starting: bool) -> bool:
+        asked.append((previous, starting))
+        return True
+
+    monkeypatch.setattr(recovery_key_dialog, "ask_without_it", skip)
+    return asked
 
 
 @pytest.fixture
@@ -161,6 +177,74 @@ def test_later_leaves_the_recovery_key_to_be_offered_again(place: Place) -> None
     assert place.autostart.enabled
 
 
+def test_later_asks_first_then_nothing_of_the_key_is_written(
+    place: Place, without_it_skipped: list[tuple[bool, bool]]
+) -> None:
+    place.welcome(go_through(kept=False))
+
+    assert without_it_skipped == [(False, True)]  # none before it: the first start
+    assert read_recovery(KeyFiles(place.folder)) is None  # the key shown is not used
+    assert not place.kept.is_kept()
+
+
+def test_going_back_from_later_keeps_the_key_on_screen(
+    place: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = [False, True]  # Go back, then Skip
+
+    def go_back_then_skip(*_args: object) -> bool:
+        return answers.pop(0)
+
+    monkeypatch.setattr(recovery_key_dialog, "ask_without_it", go_back_then_skip)
+    ended: list[int] = []
+
+    def answer(dialog: FirstRunDialog) -> object:
+        dialog.finished.connect(ended.append)
+        dialog.next_button.click()
+        dialog.later_button.click()  # Go back: the window goes on
+        assert ended == []
+        dialog.later_button.click()  # Skip
+        assert ended == [FirstRunDialog.DialogCode.Rejected]
+        return None
+
+    place.welcome(answer)
+    assert answers == []
+
+
+def test_done_failing_to_save_the_key_stays_on_it(
+    place: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    warned: list[str] = []
+
+    def warn(_parent: object, _title: str, text: str) -> None:
+        warned.append(text)
+
+    monkeypatch.setattr("stickle.app.first_run.QMessageBox.warning", warn)
+    failing = [True]
+
+    def put(recovery_key: str) -> None:
+        if failing.pop(0) if failing else False:
+            raise OSError("disk full")
+        place.put_recovery_key(recovery_key)
+
+    def answer(dialog: FirstRunDialog) -> object:
+        dialog.next_button.click()
+        dialog.recovery.kept.setChecked(True)
+        dialog.done_button.click()  # not saved: still on it
+        assert dialog.result() != FirstRunDialog.DialogCode.Accepted
+        assert read_recovery(KeyFiles(place.folder)) is None
+        dialog.done_button.click()  # saved now
+        return None
+
+    welcome(
+        place.notes, place.settings, place.kept, place.make_recovery_key, put, place.autostart,
+        place.app_list, answer, login_may_be_blocked=False,
+    )  # fmt: skip
+    assert warned == ["The recovery key could not be saved."]
+    assert place.kept.is_kept()
+    assert read_recovery(KeyFiles(place.folder)) is not None
+
+
 def test_closing_it_at_once_chooses_nothing_for_the_user(place: Place) -> None:
     place.welcome(lambda dialog: dialog.reject())
 
@@ -208,8 +292,8 @@ def test_without_a_recovery_key_the_welcome_ends_after_the_first_page(
         return None
 
     welcome(
-        place.notes, place.settings, place.kept, fail, place.autostart, None, answer,
-        login_may_be_blocked=False,
+        place.notes, place.settings, place.kept, fail, place.put_recovery_key, place.autostart,
+        None, answer, login_may_be_blocked=False,
     )  # fmt: skip
     assert place.autostart.enabled
     assert not place.kept.is_kept()
@@ -236,6 +320,7 @@ def test_the_language_is_chosen_first_and_the_sample_note_follows(
         place.settings,
         place.kept,
         place.make_recovery_key,
+        place.put_recovery_key,
         place.autostart,
         place.app_list,
         answer,

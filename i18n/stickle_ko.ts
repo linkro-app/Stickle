@@ -1144,6 +1144,10 @@ Search, the trash and your data (backups, export, notes from other apps) are in 
         <source>Set a s&amp;pare password…</source>
         <translation>예비 암호 정하기(&amp;P)…</translation>
     </message>
+    <message>
+        <source>The recovery key could not be saved.</source>
+        <translation>복구 키를 저장하지 못했습니다.</translation>
+    </message>
 </context>
 <context>
     <name>FullScreenExceptions</name>
@@ -3017,6 +3021,30 @@ It may be on a stick that is locked or read-only, or in a folder only an adminis
 <context>
     <name>RecoveryKeyDialog</name>
     <message>
+        <source>This new recovery key is not used unless you keep it. Your previous recovery key stays in use.</source>
+        <translation>이 새 복구 키는 보관하지 않으면 쓰이지 않습니다. 이전 복구 키가 그대로 쓰입니다.</translation>
+    </message>
+    <message>
+        <source>Discard new key</source>
+        <translation>새 키 버리기</translation>
+    </message>
+    <message>
+        <source>Stickle starts without a recovery key. You can make one in the settings at any time.</source>
+        <translation>복구 키 없이 시작합니다. 설정에서 언제든 만들 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Stickle goes on without a recovery key. You can make one in the settings at any time.</source>
+        <translation>복구 키 없이 계속 씁니다. 설정에서 언제든 만들 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>건너뛰기</translation>
+    </message>
+    <message>
+        <source>Go back</source>
+        <translation>돌아가기</translation>
+    </message>
+    <message>
         <source>Your recovery key</source>
         <translation>복구 키</translation>
     </message>
@@ -3027,6 +3055,14 @@ It may be on a stick that is locked or read-only, or in a folder only an adminis
     <message>
         <source>Later</source>
         <translation>나중에</translation>
+    </message>
+    <message>
+        <source>It could not be saved. Your previous recovery key stays in use.</source>
+        <translation>저장하지 못했습니다. 이전 복구 키가 그대로 쓰입니다.</translation>
+    </message>
+    <message>
+        <source>The recovery key could not be saved.</source>
+        <translation>복구 키를 저장하지 못했습니다.</translation>
     </message>
 </context>
 <context>

@@ -1,11 +1,12 @@
 """The recovery key on screen: typing it in to get back in, and showing a new one."""
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import override
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -32,7 +34,10 @@ from stickle.app.error_text import error_style
 from stickle.app.file_dialogs import save_file_name
 from stickle.app.sizing import grow_to_fit
 from stickle.app.typed import forget_typed
+from stickle.crypto.keyfile import KeyFileError
 from stickle.platform.clipboard import copy_secret
+
+log = logging.getLogger(__name__)
 
 # Returns an error to show, or None when the key was accepted.
 type Submit = Callable[[str], str | None]
@@ -47,8 +52,11 @@ class RecoveryKeys:
     """Making the recovery key, without the windows knowing the notes' keys."""
 
     exists: Callable[[], bool]
-    make: Callable[[], str]  # a new one, the old one no longer working
-    kept: Callable[[], None]  # the user said the new one is kept somewhere safe
+    # A new one to show: nothing changes until it is kept, the old one working.
+    make: Callable[[], str]
+    # The user said the new one is kept somewhere safe: put in place now, the
+    # old one no longer working (KeyFileError, OSError: the old one still is).
+    kept: Callable[[], None]
     made_at: Callable[[], str | None] = lambda: None  # when (UTC); unknown before 0.6
     was_kept: Callable[[], bool] = lambda: True  # the user said they kept it (not "Later")
     # With secret notes: a new one their key (opened by the user) is sealed for too.
@@ -61,6 +69,54 @@ class RecoveryKeys:
     # user has, typed, is these notes' own, and counts as kept from then on
     # (RecoveryKeyTypoError, WrongRecoveryKeyError).
     confirm: Callable[[str], None] = _no_upgrade
+    # The one shown and not kept, let go of (with what it held of the secret notes').
+    discard: Callable[[], None] = lambda: None
+
+
+def _ask_without_it(parent: QWidget, previous: bool, starting: bool) -> bool:
+    """Asked as a recovery key shown is left without being kept (Later, Esc,
+    closing): whether to go on without it; False, back to it. previous: one is
+    in use, and stays so; starting: the first start, with none."""
+    box = QMessageBox(parent)
+    box.setWindowTitle("Stickle")
+    box.setIcon(QMessageBox.Icon.Question)
+    if previous:
+        box.setText(
+            QCoreApplication.translate(
+                "RecoveryKeyDialog",
+                "This new recovery key is not used unless you keep it. "
+                "Your previous recovery key stays in use.",
+            )
+        )
+        leave = QCoreApplication.translate("RecoveryKeyDialog", "Discard new key")
+    else:
+        box.setText(
+            QCoreApplication.translate(
+                "RecoveryKeyDialog",
+                "Stickle starts without a recovery key. "
+                "You can make one in the settings at any time.",
+            )
+            if starting
+            else QCoreApplication.translate(
+                "RecoveryKeyDialog",
+                "Stickle goes on without a recovery key. "
+                "You can make one in the settings at any time.",
+            )
+        )
+        leave = QCoreApplication.translate("RecoveryKeyDialog", "Skip")
+    back = box.addButton(
+        QCoreApplication.translate("RecoveryKeyDialog", "Go back"),
+        QMessageBox.ButtonRole.RejectRole,
+    )
+    box.addButton(leave, QMessageBox.ButtonRole.AcceptRole)
+    box.setDefaultButton(back)
+    box.setEscapeButton(back)
+    box.exec()
+    return box.clickedButton() is not back
+
+
+# Whether to go on without the recovery key shown (replaced in tests).
+ask_without_it: Callable[[QWidget, bool, bool], bool] = _ask_without_it
 
 
 class EnterRecoveryKeyDialog(QDialog):
@@ -367,10 +423,24 @@ class RecoveryKeyPanel(QWidget):
 
 
 class RecoveryKeyDialog(QDialog):
-    """Shows a new recovery key: Done once it is kept, or Later."""
+    """Shows a new recovery key: Done once it is kept, or Later.
 
-    def __init__(self, recovery_key: str, parent: QWidget | None = None, reason: str = "") -> None:
+    keep puts it in place on Done (failing, the window stays, the previous one
+    in use). Later, Esc or closing asks first: the key shown is not used then,
+    which the user may not expect having seen it (previous: whether one is in
+    use, and stays so)."""
+
+    def __init__(
+        self,
+        recovery_key: str,
+        parent: QWidget | None = None,
+        reason: str = "",
+        keep: Callable[[], object] | None = None,
+        previous: bool = False,
+    ) -> None:
         super().__init__(parent)
+        self._keep = keep
+        self._previous = previous
         # Why it is shown now, when Stickle offers it rather than the user asking.
         self.reason = QLabel(reason)
         self.reason.setWordWrap(True)
@@ -401,6 +471,29 @@ class RecoveryKeyDialog(QDialog):
         self.setWindowTitle(self.tr("Your recovery key"))
         self.done_button.setText(self.tr("Done"))
         self.later_button.setText(self.tr("Later"))
+
+    @override
+    def accept(self) -> None:
+        if self._keep is not None:
+            try:
+                self._keep()
+            except (KeyFileError, OSError) as error:
+                log.error("the recovery key kept was not put in place: %s", type(error).__name__)
+                QMessageBox.warning(
+                    self,
+                    "Stickle",
+                    self.tr("It could not be saved. Your previous recovery key stays in use.")
+                    if self._previous
+                    else self.tr("The recovery key could not be saved."),
+                )
+                return
+        super().accept()
+
+    @override
+    def reject(self) -> None:
+        if not ask_without_it(self, self._previous, False):
+            return  # back to the key
+        super().reject()
 
     @override
     def done(self, result: int, /) -> None:
