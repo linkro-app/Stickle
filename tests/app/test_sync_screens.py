@@ -150,6 +150,31 @@ def test_the_settings_window_made_as_small_as_it_goes_still_holds_together(
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_the_settings_window_made_as_small_as_it_goes_holds_together_in_wider_letters(
+    translations: Translations, language: str
+) -> None:
+    """As narrow as it goes, it is as wide as its parts need where letters are
+    wider than here (Fedora's, in English): the width it is given is a least."""
+    before = QApplication.font()
+    wider = QFont(before)
+    wider.setPointSizeF(before.pointSizeF() * 1.5)
+    QApplication.setFont(wider)
+    translations.apply(language)
+    stage = Stage(translations)
+    scene = _scene("connections-synced")
+    try:
+        top = scene.build(stage)
+        on_screen(top)
+        top.resize(1, 1)
+        for _ in range(3):
+            QApplication.processEvents()
+        assert problems(top, scene.keyboard) == {}
+    finally:
+        stage.end()
+        QApplication.setFont(before)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_the_turn_on_window_is_as_wide_as_a_choice_in_wider_letters(
     translations: Translations, language: str
 ) -> None:

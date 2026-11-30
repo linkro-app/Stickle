@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
+    QSpacerItem,
     QSpinBox,
     QTabWidget,
     QTimeEdit,
@@ -65,6 +67,8 @@ if TYPE_CHECKING:
     from stickle.app.sync_panel import SyncPanel
 
 log = logging.getLogger(__name__)
+
+LEAST_WIDTH = 440  # the window's, as narrow as it goes where its parts fit in it
 
 
 def _exec(dialog: RecoveryKeyDialog) -> bool:
@@ -386,7 +390,14 @@ class SettingsWindow(QDialog):
             button.setAutoDefault(False)
         layout = QVBoxLayout(self)
         layout.addWidget(self.tabs)
-        self.setMinimumWidth(440)
+        # At least this wide, and wider where its parts need it (letters wider
+        # than here): a least width set on the window itself is all Qt keeps to,
+        # and squeezed them.
+        margins = layout.contentsMargins()
+        least = LEAST_WIDTH - margins.left() - margins.right()
+        layout.addSpacerItem(
+            QSpacerItem(least, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        )
         self._set_tab_order()
         translations.changed.connect(self.refresh)
         notes.settings_taken.connect(self.refresh)
