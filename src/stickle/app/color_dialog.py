@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app.button_rows import ButtonRow
 from stickle.app.palette import qcolor, swatch_icon
 from stickle.core.colors import Rgb, is_hex, needs_moving, note_colors
 
@@ -134,7 +135,7 @@ class ColorDialog(QDialog):
         self.contrast = QLabel(self)
         self.contrast.setWordWrap(True)
 
-        self.buttons = QDialogButtonBox(self)
+        self.buttons = ButtonRow(self)
         self.ok_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.AcceptRole)
         self.cancel_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.RejectRole)
         self.buttons.accepted.connect(self.accept)

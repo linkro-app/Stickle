@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app.button_rows import ButtonRow
 from stickle.app.calendar_names import calendar_name, change_text, month_name, named_months
 from stickle.app.times import moment_text
 from stickle.core.calendars import CALENDARS, GREGORIAN, CalendarDate, resolve
@@ -222,7 +223,7 @@ class ReminderDialog(QDialog):
         self.past_label = QLabel(self)
         self.past_label.setWordWrap(True)
 
-        self.buttons = QDialogButtonBox(
+        self.buttons = ButtonRow(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
         )
         self.buttons.accepted.connect(self.accept)

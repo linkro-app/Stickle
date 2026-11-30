@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app.button_rows import ButtonRow
 from stickle.app.full_screen import FullScreenWatch
 
 
@@ -44,7 +45,7 @@ class FullScreenExceptions(QDialog):
         self.kept.currentRowChanged.connect(self._enable)
         self.note = QLabel(self)
         self.note.setWordWrap(True)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        buttons = ButtonRow(QDialogButtonBox.StandardButton.Close, self)
         buttons.rejected.connect(self.reject)
         for button in (self.except_button, self.remove_button):
             button.setAutoDefault(False)

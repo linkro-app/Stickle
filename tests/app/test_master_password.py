@@ -20,6 +20,7 @@ from pytestqt.qtbot import QtBot
 from test_startup_dialogs import FAST, PASSWORD, Backend, Recovery, never, store_of, type_and_accept
 
 from stickle.app import first_run, master_password, settings_window
+from stickle.app.button_rows import ButtonRow
 from stickle.app.first_run import FirstRunDialog
 from stickle.app.i18n import Translations
 from stickle.app.master_password import (
@@ -325,7 +326,7 @@ class GnomeButtons(QProxyStyle):
         return super().styleHint(hint, option, widget, returnData)
 
 
-class GnomeButtonBox(QDialogButtonBox):
+class GnomeButtonBox(ButtonRow):
     """A button row laid out as on GNOME from the start, whatever this system does."""
 
     def __init__(self, *args: object) -> None:
@@ -339,7 +340,7 @@ def test_enter_sets_it_wherever_the_desktop_puts_cancel(
 ) -> None:
     # Made the default before it was in the window, the button was not: Qt took
     # the first one of the Tab order instead, Cancel on GNOME, and Enter closed it.
-    monkeypatch.setattr(master_password, "QDialogButtonBox", GnomeButtonBox)
+    monkeypatch.setattr(master_password, "ButtonRow", GnomeButtonBox)
     master = Master()
     dialog = MasterPasswordDialog(master.passwords())
     qtbot.addWidget(dialog)

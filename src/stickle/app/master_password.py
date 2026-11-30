@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app.button_rows import ButtonRow
 from stickle.app.error_text import error_style
 from stickle.app.recovery_key_dialog import EnterRecoveryKeyDialog
 from stickle.app.typed import forget_typed
@@ -115,7 +116,7 @@ class MasterPasswordDialog(QDialog):
         self.rules = QLabel()
         self.rules.setWordWrap(True)
         self.message = _error_label()
-        self.buttons = QDialogButtonBox()
+        self.buttons = ButtonRow()
         self.ok_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.AcceptRole)
         self.cancel_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.RejectRole)
         self.forgot_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.ActionRole)
@@ -295,7 +296,7 @@ class CheckMasterPasswordDialog(QDialog):
         self.answer = QLabel()
         self.answer.setWordWrap(True)
         self.answer.hide()
-        self.buttons = QDialogButtonBox()
+        self.buttons = ButtonRow()
         self.check_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.ActionRole)
         self.close_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.RejectRole)
         self.check_button.clicked.connect(self.check)

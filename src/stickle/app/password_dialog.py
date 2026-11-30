@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app.button_rows import ButtonRow
 from stickle.app.error_text import error_style
 from stickle.app.typed import forget_typed
 from stickle.unlock import MIN_PASSWORD_LENGTH, password_length
@@ -64,7 +65,7 @@ class PasswordDialog(QDialog):
         self.error.setStyleSheet(error_style(self.error))
         self.error.hide()
         # Our own buttons: Qt renames standard ones to its "OK"/"Cancel" on a language change.
-        self.buttons = QDialogButtonBox()
+        self.buttons = ButtonRow()
         self.ok_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.AcceptRole)
         self.cancel_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.RejectRole)
         self.ok_button.setDefault(True)

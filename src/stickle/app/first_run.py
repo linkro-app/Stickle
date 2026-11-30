@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from stickle.app.app_list import switch_app_list
+from stickle.app.button_rows import ButtonRow
 from stickle.app.i18n import LANGUAGES, Translations
 from stickle.app.master_password import MasterPasswordDialog, MasterPasswords
 from stickle.app.recovery_key_dialog import RecoveryKeyPanel
@@ -223,7 +224,7 @@ class FirstRunDialog(QDialog):
         self.pages.addWidget(welcome)
         self.pages.addWidget(keeping)
 
-        self.buttons = QDialogButtonBox()
+        self.buttons = ButtonRow()
         self.next_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.ActionRole)
         self.next_button.clicked.connect(self._next)
         self.next_button.setDefault(True)

@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 
 from stickle.app import category_dialog
 from stickle.app import notes as notes_module
+from stickle.app.button_rows import ButtonRow
 from stickle.app.category_dialog import IconGrid, next_dot_color
 from stickle.app.labels import category_item_icon, dot_color, mark_item_icon, mark_name
 from stickle.app.notes import NoteManager
@@ -513,7 +514,7 @@ class NewMarkDialog(QDialog):
         self.problem = QLabel(self)
         self.problem.setWordWrap(True)
         self.problem.hide()
-        self.buttons = QDialogButtonBox(
+        self.buttons = ButtonRow(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
         )
         self.buttons.accepted.connect(self.accept)
@@ -591,7 +592,7 @@ class LabelManager(QDialog):
         self.marks = MarkPage(notes, self.tabs)
         self.tabs.addTab(self.categories, "")
         self.tabs.addTab(self.marks, "")
-        self.close_buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        self.close_buttons = ButtonRow(QDialogButtonBox.StandardButton.Close, self)
         self.close_buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addWidget(self.tabs)

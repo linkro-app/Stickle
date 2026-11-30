@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app.button_rows import ButtonRow
 from stickle.app.error_text import error_style
 from stickle.app.file_dialogs import save_file_name
 from stickle.app.sizing import grow_to_fit
@@ -87,7 +88,7 @@ class EnterRecoveryKeyDialog(QDialog):
         self.error.setWordWrap(True)
         self.error.setStyleSheet(error_style(self.error))
         self.error.hide()
-        self.buttons = QDialogButtonBox()
+        self.buttons = ButtonRow()
         self.ok_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.AcceptRole)
         self.cancel_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.RejectRole)
         self.ok_button.setDefault(True)
@@ -375,7 +376,7 @@ class RecoveryKeyDialog(QDialog):
         self.reason.setWordWrap(True)
         self.reason.setVisible(bool(reason))
         self.panel = RecoveryKeyPanel(recovery_key, self)
-        self.buttons = QDialogButtonBox()
+        self.buttons = ButtonRow()
         self.done_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.AcceptRole)
         self.later_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.RejectRole)
         self.done_button.setEnabled(False)

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app.button_rows import ButtonRow
 from stickle.app.label_icons import icon_label, label_icon
 from stickle.app.labels import dot_color
 from stickle.app.palette import color_name, qcolor, rgb, swatch_icon
@@ -124,7 +125,7 @@ class IconDialog(QDialog):
         self.grid.itemActivated.connect(self.accept)
         self.label = QLabel(self)
         self.label.setBuddy(self.grid)
-        self.buttons = QDialogButtonBox(
+        self.buttons = ButtonRow(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
         )
         self.buttons.accepted.connect(self.accept)
@@ -180,7 +181,7 @@ class NewCategoryDialog(QDialog):
         self.problem.setWordWrap(True)
         self.problem.hide()
 
-        self.buttons = QDialogButtonBox(
+        self.buttons = ButtonRow(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
         )
         self.buttons.accepted.connect(self.accept)

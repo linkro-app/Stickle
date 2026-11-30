@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from stickle.app.button_rows import ButtonRow
 from stickle.app.error_text import error_style
 from stickle.app.master_password import MasterPasswords, weakness_reason
 from stickle.app.recovery_key_dialog import (
@@ -160,7 +161,7 @@ class _PasswordWindow(QDialog):
         self.intro.setWordWrap(True)
         self.form = QFormLayout()
         self.message = _error_label()
-        self.buttons = QDialogButtonBox()
+        self.buttons = ButtonRow()
         self.ok_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.AcceptRole)
         self.cancel_button = self.buttons.addButton("", QDialogButtonBox.ButtonRole.RejectRole)
         self.buttons.accepted.connect(self.accept)
