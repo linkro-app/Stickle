@@ -330,9 +330,10 @@ def test_radio_buttons_tab_comes_to_by_the_chosen_one_are_reached(qtbot: QtBot) 
     layout.addWidget(other)
     chosen.setChecked(True)
     shown(window)
-    chosen.setFocus()  # Qt takes Tab off the others: the arrows go to them
-    QApplication.processEvents()
-    assert not other.focusPolicy() & Qt.FocusPolicy.TabFocus
+    # As Qt leaves them once the chosen one has had the keyboard: Tab off the
+    # others, the arrows go to them. Set here rather than waited for: a desktop
+    # may keep a test's window from getting the keyboard (GNOME, Cinnamon).
+    other.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
     assert unreached(window) == []
     QTest.keyClick(chosen, Qt.Key.Key_Down)
     assert other.hasFocus() or other.isChecked()

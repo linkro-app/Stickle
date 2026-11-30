@@ -10,7 +10,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtGui import QFocusEvent, QFont, QTextCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import QDialog, QLabel, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 from test_autosave import compose
 from test_gone_while_typed import edits_told
@@ -856,6 +856,23 @@ def _sized(window: NoteWindow, width: int, height: int) -> str:
     return window.locked_face.text()
 
 
+def _height_for(face: QLabel, text: str) -> int:
+    """How tall the covered note's face needs to be to show text at its width
+    (its letters differ from system to system)."""
+    measure = QLabel(text)
+    measure.setWordWrap(True)
+    measure.setMargin(face.margin())
+    measure.setFont(face.font())
+    return measure.heightForWidth(face.width())
+
+
+def _face_height(window: NoteWindow, face_height: int) -> str:
+    """The note made as tall as gives its face that height, its width kept."""
+    window.resize(window.width(), window.height() - window.locked_face.height() + face_height)
+    QCoreApplication.processEvents()
+    return window.locked_face.text()
+
+
 def test_a_covered_note_too_small_for_how_to_open_it_says_what_it_is(
     qtbot: QtBot, manager: NoteManager, answers: Answers
 ) -> None:
@@ -863,24 +880,31 @@ def test_a_covered_note_too_small_for_how_to_open_it_says_what_it_is(
     manager.lock_secret(window)
     face = window.locked_face
     hint = face.accessibleDescription()
-    assert hint.startswith("Its text is covered. Double-click")
+    short = "Its text is covered."
+    assert hint.startswith(short + " Double-click")
 
     assert _sized(window, 260, 300) == hint  # room for all of it
     assert face.toolTip() == ""
 
-    assert _sized(window, 200, 80) == "Its text is covered."  # too small for all of it
+    _sized(window, 200, 300)
+    full, first = _height_for(face, hint), _height_for(face, short)
+    assert first < full - 2
+    assert _face_height(window, (first + full) // 2) == short  # too small for all of it
     assert face.toolTip() == hint and face.accessibleDescription() == hint
     assert face.heightForWidth(face.width()) <= face.height()  # not cut off
 
+    _sized(window, 1, 1)  # as small as a note goes
     taller = QFont(face.font())
-    taller.setPointSizeF(face.font().pointSizeF() * 1.6)
-    face.setFont(taller)  # letters as tall as on some systems
-    tiny = _sized(window, 1, 1)  # as small as a note goes
+    while _height_for(face, short) <= face.height():  # letters taller, as on some systems
+        taller.setPointSizeF(taller.pointSizeF() * 1.25)
+        face.setFont(taller)
+        QCoreApplication.processEvents()
+    tiny = face.text()
     assert tiny.endswith("…") and tiny != "…"  # cut short: even that does not fit
     assert face.toolTip() == hint
     assert face.heightForWidth(face.width()) <= face.height()
 
-    assert _sized(window, 260, 300) == hint  # large again: all of it again
+    assert _sized(window, 400, 600) == hint  # large again: all of it again
     assert face.toolTip() == ""
 
 
