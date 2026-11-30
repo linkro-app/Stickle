@@ -415,7 +415,11 @@ class NoteEditor(QPlainTextEdit):
 
 
 class LockedFace(QLabel):
-    """What a locked secret note shows: nothing of its text, only how to open it."""
+    """What a locked secret note shows: nothing of its text, only how to open it.
+
+    In a note too small for all of that (the user's size, letters taller on some
+    systems), what it is only, with all of it in a tooltip; cut short with "…"
+    where even that does not fit. Screen readers are told all of it."""
 
     open_requested = Signal()
 
@@ -425,6 +429,56 @@ class LockedFace(QLabel):
         self.setWordWrap(True)
         self.setMargin(LOCKED_FACE_MARGIN)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._hint = ""
+        self._short = ""
+        # The same text set out the same way, never shown: how much room a text takes.
+        self._measure = QLabel(self)
+        self._measure.setWordWrap(True)
+        self._measure.setMargin(LOCKED_FACE_MARGIN)
+        self._measure.setAlignment(self.alignment())
+        self._measure.hide()
+
+    def set_hint(self, hint: str, short: str) -> None:
+        """All it says, and what it says where all of it does not fit."""
+        self._hint, self._short = hint, short
+        self.setAccessibleDescription(hint)
+        self._fit()
+
+    @override
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    @override
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._fit()
+
+    @override
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._fit()
+
+    def _fit(self) -> None:
+        # Not shown (the note's text shows instead): no room to fit to yet.
+        shown = self._hint
+        if self.isVisible() and not self._fits(shown):
+            shown = self._short
+            if not self._fits(shown):
+                room = self.contentsRect().width() - 2 * self.margin()
+                shown = self.fontMetrics().elidedText(
+                    self._short, Qt.TextElideMode.ElideRight, max(room, 0)
+                )
+        if shown != self.text():
+            self.setText(shown)
+        self.setToolTip("" if shown == self._hint else self._hint)
+
+    def _fits(self, text: str) -> bool:
+        self._measure.setText(text)
+        width = self.width()
+        wanted = self._measure.minimumSizeHint().width()
+        return wanted <= width and self._measure.heightForWidth(width) <= self.height()
 
     @override
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
@@ -1010,13 +1064,14 @@ class NoteWindow(QWidget):
         self.reminder_action.setText(self.tr("Reminder…"))
         self.text_reminder_action.setText(self.tr("Write a reminder in this line…"))
         self.versions_action.setText(self.tr("Earlier versions…"))
-        self.locked_face.setText(
+        self.locked_face.set_hint(
             self.tr(
                 "Its text is covered. Double-click or press Enter, then type "
                 "the secret notes' password to show it."
-            )
+            ),
+            # Where all of the above does not fit (a small note): its first sentence.
+            self.tr("Its text is covered."),
         )
-        self.locked_face.setAccessibleDescription(self.locked_face.text())
         locked = self.tr("Locked: it cannot be moved or changed. Unlock it in the note menu.")
         self.title_bar.lock_button.setAccessibleName(self.tr("Locked"))
         self.title_bar.lock_button.setToolTip(locked)

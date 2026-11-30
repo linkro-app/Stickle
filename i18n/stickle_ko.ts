@@ -2456,6 +2456,10 @@ Search, the trash and your data (backups, export, notes from other apps) are in 
         <translation>이전 버전…</translation>
     </message>
     <message>
+        <source>Its text is covered.</source>
+        <translation>내용이 가려져 있습니다.</translation>
+    </message>
+    <message>
         <source>Color</source>
         <translation>색</translation>
     </message>
