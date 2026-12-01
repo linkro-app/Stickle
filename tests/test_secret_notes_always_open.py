@@ -907,7 +907,10 @@ class SecretNotesMachine(RuleBasedStateMachine):
         self.notes.take_in(note_id, sealed, LAPTOP, columns, {}, {}, (public, None))
         self.notes.forget_old_text_left()
         if text.strip():  # the text it had, kept among its earlier ones
-            assert text in earlier_opened(self.connection, note_id, [key])
+            # (opened with the keys here: earlier ones it had sealed with this
+            # computer's key of before matching open with that, kept among the old)
+            keys = self.keys_here(self.unlock, key)
+            assert text in earlier_opened(self.connection, note_id, keys)
         self.expected[note_id] = Expected(text, secret=True, title=title)
 
     @precondition(swarm("open_earlier", lambda self: self.unlock.has_secret_notes))
