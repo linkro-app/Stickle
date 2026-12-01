@@ -438,6 +438,9 @@ class LockedFace(QLabel):
         self._measure.setWordWrap(True)
         self._measure.setMargin(LOCKED_FACE_MARGIN)
         self._measure.setAlignment(self.alignment())
+        # A label that may take the keyboard, as the face does, sets its text out
+        # as rich text does (a little taller): measured so too. Never by Tab.
+        self._measure.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self._measure.hide()
 
     def set_hint(self, hint: str, short: str) -> None:
