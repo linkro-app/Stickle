@@ -108,6 +108,9 @@ class FakeSyncing(QObject):
     moving = Signal(str, int, int)
     unsent_changed = Signal(object)
     unmatched_changed = Signal(object)
+    metered_changed = Signal()
+    metered = False
+    metered_known = True
 
     def __init__(
         self,
@@ -140,6 +143,12 @@ class FakeSyncing(QObject):
         return 300
 
     def set_looks_every(self, seconds: int) -> None:
+        pass
+
+    def metered_choice(self) -> str:
+        return "usual"
+
+    def set_metered_choice(self, choice: str) -> None:
         pass
 
     def others(self) -> list[Other]:

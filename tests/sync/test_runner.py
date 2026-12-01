@@ -213,6 +213,28 @@ def test_ending_does_not_try_what_is_stopped() -> None:
     assert work.turns == []
 
 
+def test_ending_on_a_metered_connection_only_asked_for_sends_nothing_more() -> None:
+    work = Work()
+    runner = runner_of(work)
+    runner.start()
+    runner.set_metered(schedule.ONLY_ASKED)
+    runner.edited()
+    runner.finish(5.0)
+    assert work.turns == []
+
+
+def test_a_connection_metered_no_more_wakes_it_up_for_a_round() -> None:
+    work = Work()
+    runner = runner_of(work)
+    runner.start()
+    runner.set_metered(schedule.ONLY_ASKED)
+    runner.edited()
+    assert not work.began.acquire(timeout=0.2)
+    runner.set_metered(None)
+    assert began(work)
+    runner.finish()
+
+
 def test_ending_waits_for_the_round_under_way_for_as_long_as_it_was_given() -> None:
     block = threading.Event()
     work = Work(block=block)

@@ -38,6 +38,9 @@ from stickle.core.clock import moment_of
 from stickle.data.settings import (
     CLOUD_FULL,
     GOING_BACK_FAILED,
+    METERED_SHOWN,
+    METERED_TOLD,
+    METERED_USUAL,
     SYNC_GONE_BACK,
     SYNC_LET_GO,
     SYNC_SECRETS_MATCHED,
@@ -183,6 +186,15 @@ class SyncLetGoLine(SyncNoticeLine):
         return self.tr("Show &earlier versions…")
 
 
+class MeteredLine(SyncNoticeLine):
+    """The first metered connection this computer is on, told once with the
+    way to what can be chosen for one."""
+
+    @override
+    def own_way_on(self) -> str:
+        return self.tr("&Open connection settings")
+
+
 class SyncLine(QWidget):
     """The line at the foot of Stickle Manager. Pressed, it opens the connection
     settings. Out of sight on a computer that does not sync."""
@@ -297,6 +309,11 @@ class SyncDisplay(QObject):
         )
         window.sync_let_go_line.acted.connect(self._show_let_go)
         window.sync_let_go_line.seen.connect(self._let_go_seen)
+        # The first metered connection, told until OK.
+        self._metered_shown = settings is not None and settings.get(METERED_SHOWN)
+        window.metered_line.acted.connect(window.open_connections)
+        window.metered_line.seen.connect(self._metered_seen)
+        self._tell_metered()
 
     def follow(self, syncing: Syncing | None) -> None:
         """This run's sync from now on; None: it has stopped, or there is none."""
@@ -305,12 +322,15 @@ class SyncDisplay(QObject):
             self._syncing.unsent_changed.disconnect(self._unsent)
             self._syncing.unmatched_changed.disconnect(self._manager.show_unmatched)
             self._syncing.round_shown.disconnect(self._round_shown)
+            self._syncing.metered_changed.disconnect(self._metered_now)
         self._syncing = syncing
         if syncing is not None:
             syncing.status.changed.connect(self._show)
             syncing.unsent_changed.connect(self._unsent)
             syncing.unmatched_changed.connect(self._manager.show_unmatched)
             syncing.round_shown.connect(self._round_shown)
+            syncing.metered_changed.connect(self._metered_now)
+            self._metered_now()
         else:
             self._manager.show_unsent(frozenset())
             self._manager.show_unmatched(frozenset())
@@ -475,6 +495,43 @@ class SyncDisplay(QObject):
             line.tell(self._trashed_text())
         else:
             line.hide()
+
+    # The first metered connection
+
+    def _metered_text(self) -> str:
+        return self.tr(
+            "This computer is on a metered connection. You can have Stickle sync less often"
+            " on such connections under Settings, Connections."
+        )
+
+    def _metered_now(self) -> None:
+        """On a metered connection for the first time: told once (unless what is
+        done on one was chosen already), the system too if the window is closed."""
+        syncing, settings = self._syncing, self._settings
+        if syncing is None or settings is None or not syncing.metered:
+            return
+        if settings.get(METERED_TOLD):
+            return
+        self._set(METERED_TOLD, True)
+        if syncing.metered_choice() != METERED_USUAL:
+            return
+        self._metered_shown = True
+        self._set(METERED_SHOWN, True)
+        self._tell_metered()
+        if self._notify is not None and not self._window.isVisible():
+            self._notify(self._metered_text(), self._window.open_connections)
+
+    def _tell_metered(self) -> None:
+        line = self._window.metered_line
+        if self._metered_shown:
+            line.tell(self._metered_text())
+        else:
+            line.hide()
+
+    def _metered_seen(self) -> None:
+        self._metered_shown = False
+        self._set(METERED_SHOWN, False)
+        self._tell_metered()
 
     # Going back to a backup given up as Stickle quit
 
@@ -651,6 +708,7 @@ class SyncDisplay(QObject):
         self._tell_resealed()
         self._tell_matched()
         self._tell_let_go()
+        self._tell_metered()
         if self._syncing is None:
             self._tray.set_sync(None)
             self._window.sync_line.show_status("", False)

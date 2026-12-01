@@ -150,6 +150,10 @@ class Runner[T: Turn]:
     def set_every(self, every: float) -> None:
         self._tell(lambda _now: self._schedule.set_every(every))
 
+    def set_metered(self, every: float | None) -> None:
+        """See Schedule.set_metered."""
+        self._tell(lambda now: self._schedule.set_metered(now, every))
+
     def do(self, job: Callable[[], object]) -> None:
         """job on the thread, before the next round."""
         with self._told:

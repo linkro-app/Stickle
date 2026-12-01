@@ -37,3 +37,13 @@ def no_question_unanswered(monkeypatch: pytest.MonkeyPatch) -> None:
     """Leaving a recovery key shown asks first, in a window of its own that would
     wait for an answer for ever here: a test that goes there answers it itself."""
     monkeypatch.setattr("stickle.app.recovery_key_dialog.ask_without_it", _asked_unexpectedly)
+
+
+@pytest.fixture(autouse=True)
+def connection_not_metered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whether the connection is metered, told by hand in each test (as not, unless
+    a test tells otherwise): never by the system the tests run on."""
+    from stickle.app import metered
+
+    monkeypatch.setattr(metered, "SYSTEM", False)
+    monkeypatch.setattr(metered, "_shared", None)

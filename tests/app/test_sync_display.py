@@ -311,6 +311,7 @@ class FakeSync(QObject):
     unsent_changed = Signal(object)
     unmatched_changed = Signal(object)
     round_shown = Signal(object)
+    metered_changed = Signal()
 
     def __init__(self) -> None:
         super().__init__()

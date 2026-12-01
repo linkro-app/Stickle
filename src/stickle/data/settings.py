@@ -171,6 +171,26 @@ def _sync_every(value: object) -> TypeGuard[int]:
 
 SYNC_EVERY = Setting[int]("sync_every", "device", 5 * 60, _sync_every)
 
+# On a metered connection (as the system tells): sync as usual, what changed
+# elsewhere looked for every 30 minutes or every hour only, or no round but
+# when the user asks for one.
+METERED_USUAL = "usual"
+METERED_HALF_HOUR = "every_30_minutes"
+METERED_HOUR = "every_hour"
+METERED_ASKED = "when_asked"
+METERED_CHOICES = (METERED_USUAL, METERED_HALF_HOUR, METERED_HOUR, METERED_ASKED)
+
+
+def _metered(value: object) -> TypeGuard[str]:
+    return value in METERED_CHOICES
+
+
+SYNC_METERED = Setting[str]("sync_metered", "device", METERED_USUAL, _metered)
+# A metered connection told of once (at the top of Stickle Manager until the
+# user says OK, and by the system if that was closed): told, and still shown.
+METERED_TOLD = Setting[bool]("metered_told", "device", False, _flag)
+METERED_SHOWN = Setting[bool]("metered_shown", "device", False, _flag)
+
 # What the other devices call this one; empty: as its system calls it.
 DEVICE_NAME_LONGEST = 64
 
@@ -410,6 +430,9 @@ SETTINGS: dict[str, Setting[object]] = {
         SNOOZE_MINUTES,
         RECENT_CALENDARS,
         SYNC_EVERY,
+        SYNC_METERED,
+        METERED_TOLD,
+        METERED_SHOWN,
         DEVICE_NAME,
         HIDE_FOR_FULL_SCREEN,
         FULL_SCREEN_EXCEPTIONS,

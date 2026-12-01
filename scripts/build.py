@@ -234,13 +234,16 @@ def nuitka_command(extra: list[str] | None = None) -> list[str]:
             # reads the projection table kept beside it when it is imported.
             "--include-package=winrt",
             f"--include-package-data=winrt:*{WINRT_TABLE_SUFFIX}",
+            # What tells of a metered connection (sync looks less often on one).
+            "--include-qt-plugins=sensible,networkinformation",
         ]
     elif sys.platform == "linux":
         command += [
             # Input method plugins (ibus, compose) are not in Nuitka's default set,
             # and without them there is no Korean, Chinese or Japanese input. The
-            # fcitx5 one is built and added afterwards (build_fcitx5_qt.py).
-            "--include-qt-plugins=sensible,platforminputcontexts",
+            # fcitx5 one is built and added afterwards (build_fcitx5_qt.py). What
+            # tells of a metered connection (NetworkManager's): sync looks less often.
+            "--include-qt-plugins=sensible,platforminputcontexts,networkinformation",
             # Plugins for things notes never use, whose dependencies are not shipped:
             # printing (CUPS), embedded displays (EGLFS), the GTK 3 theme bridge,
             # the virtual keyboard (Qt Quick) and PDF images.
@@ -270,6 +273,8 @@ def nuitka_command(extra: list[str] | None = None) -> list[str]:
             f"--macos-app-icon={MAC_ICON_FILE}",
             "--noinclude-qt-plugins=printsupport",
             "--noinclude-dlls=PySide6/qt-plugins/imageformats/libqpdf*",
+            # What tells of a metered connection (Low Data Mode): sync looks less often.
+            "--include-qt-plugins=sensible,networkinformation",
         ]
     command += extra or []
     command.append(str(ROOT / "src" / "stickle"))

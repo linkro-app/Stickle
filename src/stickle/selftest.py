@@ -78,6 +78,7 @@ def run_checks() -> list[tuple[str, str]]:
     results.append(time_zone_check())
     results.append(calendar_check())
     results.append(sync_check())
+    results += metered_lines()
     results += cloud_apps_lines()
     results.append(clock_line())
     results += input_method_checks()
@@ -343,6 +344,28 @@ def sync_check() -> tuple[str, str]:
     except Exception:
         ok = False
     return ("PASS" if ok else "FAIL", name)
+
+
+def metered_lines() -> list[tuple[str, str]]:
+    """Whether a build ships what tells of a metered connection (Qt's network
+    information plugin), and what this system tells (font_checks made the Qt
+    application this needs)."""
+    from PySide6.QtNetwork import QNetworkInformation
+
+    backends = QNetworkInformation.availableBackends()
+    packaged = "__compiled__" in globals()
+    shipped = (
+        "PASS" if backends else "FAIL" if packaged else "INFO",
+        "metered connections: network information plugin",
+    )
+    feature = QNetworkInformation.Feature.Metered
+    if not QNetworkInformation.loadBackendByFeatures(feature):
+        told = "this system does not tell"
+    else:
+        information = QNetworkInformation.instance()
+        metered = "metered" if information.isMetered() else "not metered"
+        told = f"told by {information.backendName()}, now {metered}"
+    return [shipped, ("INFO", f"metered connections: {told}")]
 
 
 def cloud_apps_lines() -> list[tuple[str, str]]:

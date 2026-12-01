@@ -66,6 +66,7 @@ from stickle.app.shortcut_guide import ShortcutGuide
 from stickle.app.shortcuts import GlobalShortcuts
 from stickle.app.sizing import grow_to_fit
 from stickle.app.sync_display import (
+    MeteredLine,
     NotGoneBackLine,
     SyncGoneBackLine,
     SyncLetGoLine,
@@ -217,6 +218,7 @@ class StickleWindow(QWidget):
         self.sync_secrets_line = SyncResealedLine(self)
         self.sync_matched_line = SyncResealedLine(self)
         self.sync_let_go_line = SyncLetGoLine(self)
+        self.metered_line = MeteredLine(self)
         # Whether the secret notes open with the recovery key the notes have now
         # (or there are none): only then is the old one said to be done with.
         self.secret_notes_kept: Callable[[], bool] = lambda: True
@@ -356,6 +358,7 @@ class StickleWindow(QWidget):
         layout.addWidget(self.sync_let_go_line)
         layout.addWidget(self.sync_stop_line)
         layout.addWidget(self.sync_trash_line)
+        layout.addWidget(self.metered_line)
         missed = QHBoxLayout()
         missed.addWidget(self.missed_label, 1)
         missed.addWidget(self.missed_button)
@@ -493,6 +496,8 @@ class StickleWindow(QWidget):
             self.sync_stop_line.ok_button,
             self.sync_trash_line.action_button,
             self.sync_trash_line.ok_button,
+            self.metered_line.action_button,
+            self.metered_line.ok_button,
             self.missed_button,
             self.new_version_button,
             self.new_note_button,

@@ -47,6 +47,7 @@ from test_turn_on import (
 from update_translations import TS_DIR, compile_to
 from webdav_server import HOST, Server, webdav
 
+from stickle.app import metered
 from stickle.app.application import (
     SyncSwitch,
     connect_sync,
@@ -75,13 +76,21 @@ from stickle.core.hlc import Hlc
 from stickle.core.note import SealedText
 from stickle.core.updates import FEED_HOST
 from stickle.data import record_state, sync_connection, sync_state
-from stickle.data.settings import DEVICE_NAME, SYNC_EVERY, Settings
+from stickle.data.settings import (
+    DEVICE_NAME,
+    METERED_ASKED,
+    METERED_HOUR,
+    SYNC_EVERY,
+    SYNC_METERED,
+    Settings,
+)
 from stickle.data.sync_connection import WEBDAV, Login
 from stickle.sync.contents import Contents, Field
 from stickle.sync.devices import APP, others, this_device
 from stickle.sync.engine import Report
 from stickle.sync.format import DEVICES, item_path, json_bytes
 from stickle.sync.outcome import Outcome, Stopped
+from stickle.sync.schedule import ONLY_ASKED
 from stickle.sync.targets.base import Target, UnavailableError
 from stickle.sync.targets.webdav import WebDav
 from stickle.sync.vault import make
@@ -364,6 +373,7 @@ def test_every_part_of_it_is_reached_by_the_keyboard_in_order(bed: Bed, qtbot: Q
         assert widget.focusPolicy() & Qt.FocusPolicy.TabFocus
     assert panel.computers.accessibleName() == "Computers that sync"
     assert panel.every_label.buddy() is panel.every_box
+    assert panel.metered_label.buddy() is panel.metered_box
 
 
 def test_it_appears_with_sync_on_and_is_replaced_when_it_goes(bed: Bed, qtbot: QtBot) -> None:
@@ -473,6 +483,55 @@ def test_it_shows_how_often_and_sets_it_at_once(
     panel.every_box.activated.emit(index)
     assert told == [60 * 60]
     assert Settings(bed.first.db).get(SYNC_EVERY) == 60 * 60
+
+
+# On a metered connection
+
+
+def test_what_to_do_on_a_metered_connection_is_shown_and_set_at_once(
+    bed: Bed, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = bed.first.page(qtbot)
+    panel = panel_of(window)
+    assert panel.metered_box.currentText() == "As usual"
+    assert [panel.metered_box.itemText(i) for i in range(panel.metered_box.count())] == [
+        "As usual",
+        "Get changes every 30 minutes",
+        "Get changes every hour",
+        "Only when I choose Sync now",
+    ]
+    live = bed.first.live
+    assert live is not None
+    told: list[float | None] = []
+    monkeypatch.setattr(live.runner, "set_metered", told.append)
+    index = panel.metered_box.findData(METERED_HOUR)
+    panel.metered_box.setCurrentIndex(index)
+    panel.metered_box.activated.emit(index)
+    assert Settings(bed.first.db).get(SYNC_METERED) == METERED_HOUR
+    assert told == []  # not on a metered connection
+    metered.shared().tell(True)
+    assert told == [60 * 60.0]
+    assert panel.status.text().endswith(" · Metered connection: every hour")
+    index = panel.metered_box.findData(METERED_ASKED)
+    panel.metered_box.setCurrentIndex(index)
+    panel.metered_box.activated.emit(index)
+    assert told == [60 * 60.0, ONLY_ASKED]
+    assert panel.status.text().endswith(" · Metered connection: only when you choose Sync now")
+    metered.shared().tell(False)
+    assert told == [60 * 60.0, ONLY_ASKED, None]
+    assert "Metered" not in panel.status.text()
+
+
+def test_where_the_system_does_not_tell_it_says_so(bed: Bed, qtbot: QtBot) -> None:
+    window = bed.first.page(qtbot)
+    panel = panel_of(window)
+    assert not metered.shared().known
+    assert panel.metered_note.text() == (
+        "This computer doesn't say whether its connection is metered, so this has no effect here."
+    )
+    metered.shared().tell(False)
+    assert panel.metered_note.text().startswith("A metered connection is one you pay for")
+    assert panel.metered_box.accessibleDescription() == panel.metered_note.text()
 
 
 # The computers that sync

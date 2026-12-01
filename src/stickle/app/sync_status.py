@@ -13,6 +13,7 @@ from stickle.data.sync_connection import DROPBOX, ONEDRIVE, WEBDAV
 from stickle.platform.updates import SOFTWARE_CENTER, kept_by
 from stickle.sync.engine import GETTING
 from stickle.sync.outcome import Stopped
+from stickle.sync.schedule import ONLY_ASKED
 
 if TYPE_CHECKING:
     from stickle.app.syncing import Ended
@@ -162,6 +163,17 @@ class SyncWords(QObject):
     def trying_again(self, to_put: int) -> str:
         return self.tr("%Ln note(s) to upload · trying again shortly", "", to_put)
 
+    def to_put(self, count: int) -> str:
+        return self.tr("%Ln note(s) to upload", "", count)
+
+    def metered(self, every: float) -> str:
+        """On a metered connection, as chosen for it."""
+        if every == ONLY_ASKED:
+            return self.tr("Metered connection: only when you choose Sync now")
+        if every <= 30 * 60:
+            return self.tr("Metered connection: every 30 minutes")
+        return self.tr("Metered connection: every hour")
+
 
 class SyncStatus(QObject):
     """How sync stands, from what the rounds said, as one line of words."""
@@ -191,6 +203,7 @@ class SyncStatus(QObject):
         self._waiting = 0  # notes a round that failed, or passed over them, left to upload
         self._moving: tuple[str, int, int] | None = None
         self._told_moving = QElapsedTimer()
+        self._metered: float | None = None  # on a metered connection: as chosen for it
 
     @property
     def offline(self) -> bool:
@@ -265,6 +278,12 @@ class SyncStatus(QObject):
             self._waiting = self._to_put(left) if left else 0
         self.changed.emit()
 
+    def set_metered(self, every: float | None) -> None:
+        """On a metered connection, as chosen for it (Syncing._follow_metered)."""
+        if every != self._metered:
+            self._metered = every
+            self.changed.emit()
+
     def moved(self, what: str, done: int, of: int) -> None:
         if of <= MANY:
             return
@@ -285,6 +304,10 @@ class SyncStatus(QObject):
             return words.moving(self._moving[0], self._kind, *self._moving[1:])
         if self._offline:
             return words.offline(self._waiting)
+        metered = "" if self._metered is None else words.metered(self._metered)
         if self._waiting:
+            if self._metered == ONLY_ASKED:  # no round tries again by itself
+                return f"{words.to_put(self._waiting)} · {metered}"
             return words.trying_again(self._waiting)
-        return "" if self._synced is None else words.synced(self._kind, self._synced)
+        synced = "" if self._synced is None else words.synced(self._kind, self._synced)
+        return " · ".join(part for part in (synced, metered) if part)

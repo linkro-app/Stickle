@@ -26,6 +26,7 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from pytestqt.qtbot import QtBot
 from sync_bed import KEY
 
+from stickle.app import metered
 from stickle.app.notes import NoteManager
 from stickle.app.syncing import Ended, Syncing, _Rounds, cloud_time
 from stickle.core.clock import Clocks
@@ -39,7 +40,7 @@ from stickle.data.labels import LabelRepository
 from stickle.data.layouts import LayoutRepository
 from stickle.data.notes import NoteRepository
 from stickle.data.schema import open_store
-from stickle.data.settings import SYNC_EVERY, Settings
+from stickle.data.settings import METERED_HOUR, SYNC_EVERY, Settings
 from stickle.data.sync_connection import DROPBOX, WEBDAV, Login
 from stickle.data.versions import VersionRepository
 from stickle.platform.clocks import since_start
@@ -201,6 +202,32 @@ def test_its_own_rounds_do_not_wake_it(pc: Pc) -> None:
     pc.round()  # it writes its own device's file once a day: then as well
     with pc.qtbot.assertNotEmitted(pc.syncing.round_shown, wait=1500):
         pass
+
+
+def test_on_a_metered_connection_it_lets_the_long_poll_go_until_it_is_not(pc: Pc) -> None:
+    pc.syncing.set_metered_choice(METERED_HOUR)
+    watched(pc)
+    metered.shared().tell(True)
+    assert until(lambda: not pc.watching())
+    assert pc.every == EVERY  # set for every connection: the hour goes over it
+    assert pc.syncing.runner._schedule._metered == HOUR  # pyright: ignore[reportPrivateUsage]
+    assert "Metered connection: every hour" in pc.syncing.status.text()
+    pc.round()  # one asked for meanwhile: no watching after it either
+    assert not pc.watching()
+    with pc.qtbot.waitSignal(pc.syncing.round_shown, timeout=ROUND_MS):
+        metered.shared().tell(False)  # a round at once
+    assert until(pc.watching)
+    assert "Metered connection" not in pc.syncing.status.text()
+
+
+def test_on_a_metered_connection_as_usual_it_goes_on_watching(pc: Pc) -> None:
+    watched(pc)
+    with pc.qtbot.waitSignal(pc.syncing.metered_changed):  # told all the same
+        metered.shared().tell(True)
+    with pc.qtbot.assertNotEmitted(pc.syncing.round_shown, wait=500):
+        pass
+    assert pc.watching()
+    assert "Metered connection" not in pc.syncing.status.text()
 
 
 def test_woken_from_sleep_it_waits_anew_and_a_round_looks(pc: Pc, box: DropboxState) -> None:

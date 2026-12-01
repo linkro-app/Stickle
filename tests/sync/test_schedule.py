@@ -10,6 +10,7 @@ from stickle.sync.schedule import (
     FOCUS_AT_LEAST,
     LOOK_AGAIN,
     OFFLINE_AGAIN,
+    ONLY_ASKED,
     START_WAIT,
     WOKE_WAIT,
     Schedule,
@@ -399,3 +400,144 @@ def test_still_stopped_after_looking_again_it_looks_again_an_hour_on() -> None:
     schedule.begin(51.0 + LOOK_AGAIN)
     schedule.ended(52.0 + LOOK_AGAIN, stopped=True, looks_again=True)
     assert due(schedule) == 52.0 + 2 * LOOK_AGAIN
+
+
+# On a metered connection, as the user chose for it
+
+HOUR = 60 * 60.0
+
+
+def metered(every: float, now: float = 100.0) -> Schedule:
+    schedule = after_first(now)
+    schedule.set_metered(now, every)
+    return schedule
+
+
+def test_metered_what_changed_elsewhere_is_looked_for_as_chosen() -> None:
+    schedule = metered(HOUR)
+    assert due(schedule) == 100.0 + HOUR
+    assert schedule.begin(100.0 + HOUR) is False
+    schedule.ended(101.0 + HOUR)
+    assert due(schedule) == 101.0 + 2 * HOUR
+
+
+def test_metered_no_more_often_than_set_for_every_connection() -> None:
+    schedule = metered(HOUR / 2)
+    schedule.set_every(HOUR)  # longer, as set for every connection
+    schedule.begin(100.0 + HOUR / 2)
+    schedule.ended(100.0 + HOUR / 2)
+    assert due(schedule) == 100.0 + HOUR / 2 + HOUR
+
+
+def test_metered_what_changed_here_still_goes() -> None:
+    schedule = metered(HOUR)
+    schedule.edited(200.0)
+    assert due(schedule) == 200.0 + EDIT_WAIT
+
+
+@pytest.mark.parametrize("event", ["focus", "wake"])
+def test_metered_the_front_and_waking_look_for_nothing(event: str) -> None:
+    schedule = metered(HOUR)
+    if event == "focus":
+        schedule.focused(100.0 + 10 * FOCUS_AT_LEAST)
+    else:
+        schedule.woke(200.0)
+    assert due(schedule) == 100.0 + HOUR
+
+
+def test_metered_no_full_look_a_day_on_but_asked_for() -> None:
+    schedule = metered(HOUR)
+    for hour in range(1, 30):  # more than a day of looks
+        assert schedule.begin(100.0 + hour * HOUR) is False
+        schedule.ended(100.0 + hour * HOUR)
+    schedule.asked(100.0 + 30 * HOUR)
+    assert schedule.begin(100.0 + 30 * HOUR) is True
+
+
+def test_metered_only_asked_nothing_starts_a_round_by_itself() -> None:
+    schedule = metered(ONLY_ASKED)
+    schedule.edited(200.0)
+    schedule.focused(300.0)
+    schedule.woke(400.0)
+    schedule.changed_elsewhere(500.0)
+    schedule.let_go(600.0)
+    schedule.hurry(700.0)
+    assert schedule.next_at() is None
+    assert schedule.waiting_to_put
+    assert schedule.held  # not even as the app ends
+
+
+def test_metered_only_asked_asking_is_a_round_at_once_and_then_none() -> None:
+    schedule = metered(ONLY_ASKED)
+    schedule.edited(200.0)
+    schedule.asked(300.0)
+    assert due(schedule) == 300.0
+    assert schedule.begin(300.0) is True
+    schedule.ended(301.0)
+    assert not schedule.waiting_to_put
+    assert schedule.next_at() is None
+
+
+def test_metered_only_asked_a_failure_is_not_tried_again_by_itself() -> None:
+    schedule = metered(ONLY_ASKED)
+    schedule.asked(300.0)
+    schedule.begin(300.0)
+    schedule.ended(301.0, wait=15.0, offline=True)
+    schedule.edited(302.0)
+    assert schedule.next_at() is None
+
+
+@pytest.mark.parametrize("every", [HOUR, ONLY_ASKED])
+def test_not_metered_any_more_a_round_at_once_then_as_usual(every: float) -> None:
+    schedule = metered(every)
+    schedule.set_metered(1000.0, None)
+    assert due(schedule) <= 1000.0
+    schedule.begin(1000.0)
+    schedule.ended(1001.0)
+    assert due(schedule) == 1001.0 + EVERY
+    assert not schedule.held
+
+
+def test_not_metered_any_more_soon_after_a_look_a_round_still_comes_at_once() -> None:
+    schedule = metered(HOUR)  # a look at 100
+    schedule.set_metered(150.0, None)  # before the usual five minutes are up
+    assert due(schedule) == 150.0
+
+
+def test_not_metered_any_more_what_changed_here_meanwhile_goes_at_once() -> None:
+    schedule = metered(ONLY_ASKED)
+    schedule.edited(200.0)
+    schedule.set_metered(1000.0, None)
+    assert due(schedule) <= 1000.0
+    schedule.begin(1000.0)
+    assert not schedule.waiting_to_put
+
+
+def test_not_metered_any_more_a_full_look_put_off_goes_then() -> None:
+    schedule = metered(HOUR)
+    for hour in range(1, 26):
+        schedule.begin(100.0 + hour * HOUR)
+        schedule.ended(100.0 + hour * HOUR)
+    schedule.set_metered(100.0 + 26 * HOUR, None)
+    assert schedule.begin(due(schedule)) is True
+
+
+def test_metered_from_the_start_the_first_round_still_comes_but_looks_at_less() -> None:
+    schedule = Schedule(0.0)
+    schedule.set_metered(0.0, HOUR)
+    assert due(schedule) == START_WAIT
+    assert schedule.begin(START_WAIT) is False
+    schedule.ended(START_WAIT)
+    assert due(schedule) == START_WAIT + HOUR
+
+
+def test_metered_only_asked_from_the_start_no_first_round() -> None:
+    schedule = Schedule(0.0)
+    schedule.set_metered(0.0, ONLY_ASKED)
+    assert schedule.next_at() is None
+
+
+def test_metered_as_before_changes_nothing() -> None:
+    schedule = metered(HOUR)
+    schedule.set_metered(500.0, HOUR)
+    assert due(schedule) == 100.0 + HOUR

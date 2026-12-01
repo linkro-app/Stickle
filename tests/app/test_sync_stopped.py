@@ -53,6 +53,8 @@ class FakeSync(QObject):
     unmatched_changed = Signal(object)
     round_shown = Signal(object)
     moving = Signal(str, int, int)
+    metered_changed = Signal()
+    metered = False
 
     def __init__(self, stopped: Stopped | None, change: BigChange | None = None) -> None:
         super().__init__()
@@ -79,6 +81,9 @@ class FakeSync(QObject):
 
     def kept_login(self) -> Login:
         return self.login
+
+    def metered_choice(self) -> str:
+        return "usual"
 
     def ended(self, outcome: Outcome, backup_failed: bool = False, accepting: bool = True) -> None:
         """A round over: accepting, the one asked to let the big change in."""

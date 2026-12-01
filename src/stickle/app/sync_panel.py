@@ -31,7 +31,7 @@ from stickle.app.background import Job
 from stickle.app.sync_status import BLOCKERS
 from stickle.app.times import day_text
 from stickle.core.updates import FEED_HOST
-from stickle.data.settings import DEVICE_NAME_LONGEST, SYNC_EVERY_CHOICES
+from stickle.data.settings import DEVICE_NAME_LONGEST, METERED_CHOICES, SYNC_EVERY_CHOICES
 from stickle.data.sync_connection import DROPBOX, ONEDRIVE, WEBDAV
 from stickle.sync.devices import Other
 from stickle.sync.outcome import Stopped
@@ -316,6 +316,13 @@ class SyncPanel(QWidget):
         self._every_shown = syncing.login.kind != DROPBOX
         for part in (self.every_label, self.every_box, self.every_note):
             part.setVisible(self._every_shown)
+        self.metered_label = QLabel(self)
+        self.metered_box = QComboBox(self)
+        self.metered_label.setBuddy(self.metered_box)
+        for choice in METERED_CHOICES:
+            self.metered_box.addItem("", choice)
+        self.metered_box.activated.connect(self._metered_chosen)
+        self.metered_note = _small(self)
         self.computers_title = _wrapped(self)
         self.computers = QListWidget(self)
         self.computers.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -343,6 +350,11 @@ class SyncPanel(QWidget):
         every.addWidget(self.every_label)
         every.addWidget(self.every_box)
         every.addStretch(1)
+        metered = QHBoxLayout()
+        _no_gap(metered)
+        metered.addWidget(self.metered_label)
+        metered.addWidget(self.metered_box)
+        metered.addStretch(1)
         actions = QHBoxLayout()
         _no_gap(actions)
         actions.addWidget(self.rename_button)
@@ -354,12 +366,15 @@ class SyncPanel(QWidget):
         layout.addLayout(standing)
         layout.addLayout(every)
         layout.addWidget(self.every_note)
+        layout.addLayout(metered)
+        layout.addWidget(self.metered_note)
         layout.addWidget(self.computers_title)
         layout.addWidget(self.computers)
         layout.addLayout(actions)
 
         syncing.status.changed.connect(self._show_status)
         syncing.round_shown.connect(self._round_shown)
+        syncing.metered_changed.connect(self._show_metered)
         self.retranslate()
 
     def tab_order(self) -> list[QWidget]:
@@ -368,6 +383,7 @@ class SyncPanel(QWidget):
             self.review_button,
             self.sync_now_button,
             *every,
+            self.metered_box,
             self.computers,
             self.rename_button,
             self.disconnect_button,
@@ -443,11 +459,21 @@ class SyncPanel(QWidget):
         self.every_note.setText(
             self.tr("Shorter is faster but uses a little more battery on a laptop.")
         )
+        self.metered_label.setText(self.tr("On a &metered connection:"))
+        labels = (
+            self.tr("As usual"),
+            self.tr("Get changes every 30 minutes"),
+            self.tr("Get changes every hour"),
+            self.tr("Only when I choose Sync now"),
+        )
+        for index, label in enumerate(labels):
+            self.metered_box.setItemText(index, label)
         self.computers_title.setText(self.tr("Computers that sync"))
         self.computers.setAccessibleName(self.tr("Computers that sync"))
         self.rename_button.setText(self.tr("C&hange display name…"))
         self.disconnect_button.setText(self.tr("&Disconnect…"))
         self._show_status()
+        self._show_metered()
         self._show_computers()
 
     def _show_status(self) -> None:
@@ -498,6 +524,25 @@ class SyncPanel(QWidget):
     def _round_shown(self, _ended: Ended) -> None:
         self._ready()
         self._show_computers()
+
+    def _show_metered(self) -> None:
+        syncing = self.syncing
+        self.metered_box.setCurrentIndex(self.metered_box.findData(syncing.metered_choice()))
+        if not syncing.metered_known:
+            note = self.tr(
+                "This computer doesn't say whether its connection is metered, so this has"
+                " no effect here."
+            )
+        else:
+            note = self.tr(
+                "A metered connection is one you pay for by the amount, as a phone's often"
+                " is. Notes you change here still go up at once, unless you choose the last."
+            )
+        self.metered_note.setText(note)
+        self.metered_box.setAccessibleDescription(note)
+
+    def _metered_chosen(self, index: int) -> None:
+        self.syncing.set_metered_choice(str(self.metered_box.itemData(index)))
 
     def _every_chosen(self, index: int) -> None:
         self.syncing.set_looks_every(int(self.every_box.itemData(index)))

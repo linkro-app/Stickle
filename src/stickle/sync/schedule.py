@@ -20,6 +20,10 @@ on), and asks when the next one is due.
   back first.
 - A full look (stickle.sync.engine) is due first of all, when asked, and a day
   after the last one that went through.
+- On a metered connection, as the user chose for it: what changed elsewhere is
+  looked for no more often than that, and only so (nor full looks, but asked
+  for) — what changed here still goes; or no round at all but asked for, what
+  changed here waiting too. Not metered any more, a round at once.
 """
 
 import math
@@ -33,6 +37,7 @@ START_WAIT = 2.0  # after the app starts, for it not to be held up by the first 
 OFFLINE_AGAIN = 15.0  # no answer at all: tried again this soon, once something happens
 WOKE_WAIT = 10.0  # woken: the network is not back at once
 LOOK_AGAIN = 60 * 60.0  # stopped for what may be dealt with elsewhere: looked at again
+ONLY_ASKED = math.inf  # on a metered connection: no round but asked for
 
 
 class Schedule:
@@ -59,6 +64,8 @@ class Schedule:
         self._full_due = True  # the first round's, a failed one's, or one asked for
         self._last_full = now
         self._running_full = False
+        self._metered: float | None = None  # looks this far apart at least (see set_metered)
+        self._through = False  # a round has gone through since it started
 
     @property
     def waiting_to_put(self) -> bool:
@@ -67,8 +74,13 @@ class Schedule:
 
     @property
     def held(self) -> bool:
-        """Whether rounds are not going through for now: stopped, or failing."""
-        return self._stopped or self._failing
+        """Whether rounds are not going through for now: stopped, failing, or
+        on a metered connection only asked for."""
+        return self._stopped or self._failing or self._metered == ONLY_ASKED
+
+    def _every_now(self) -> float:
+        """How far apart the looks for what changed elsewhere are now."""
+        return self._every if self._metered is None else max(self._every, self._metered)
 
     def edited(self, now: float, big: bool = False) -> None:
         """Something changed here; big: a big note's text."""
@@ -93,12 +105,13 @@ class Schedule:
         """The app came back to the front."""
         if self._edited_at is not None:
             self._edited_at = now
-        if now - self._looked >= FOCUS_AT_LEAST:
+        if self._metered is None and now - self._looked >= FOCUS_AT_LEAST:
             self._soon_at = now
 
     def woke(self, now: float) -> None:
         """The computer woke from sleep."""
-        self._soon_at = now + WOKE_WAIT
+        if self._metered is None:
+            self._soon_at = now + WOKE_WAIT
 
     def let_go(self, now: float) -> None:
         """A note's edit is over, and what came for it waited for that."""
@@ -117,12 +130,31 @@ class Schedule:
     def set_every(self, every: float) -> None:
         """Rounds this far apart from now on (from the end of the last one)."""
         self._every = every
-        self._look_at = min(self._look_at, self._looked + every)
+        self._look_at = min(self._look_at, self._looked + self._every_now())
+
+    def set_metered(self, now: float, every: float | None) -> None:
+        """On a metered connection from now on: what changed elsewhere looked
+        for every this many seconds at the most often, and nothing more (nor a
+        full look but asked for); ONLY_ASKED: no round but asked for. None: not
+        metered any more (or not looked after so), a round at once."""
+        if every == self._metered:
+            return
+        self._metered = every
+        if every is None:
+            self._soon_at = now
+            self._look_at = min(self._look_at, self._looked + self._every)
+            return
+        self._soon_at = None
+        # The first round still comes soon after the start, as it would.
+        if self._through and not self._failing and not self._stopped:
+            self._look_at = self._looked + self._every_now()
 
     def next_at(self) -> float | None:
         """When a round is due; None: not until something happens."""
         if self._asked:
             return self._not_before
+        if self._metered == ONLY_ASKED:
+            return None
         if self._stopped:
             if not self._looks_again:
                 return None
@@ -139,9 +171,11 @@ class Schedule:
 
     def begin(self, now: float) -> bool:
         """A round begins: whether it is to be a full look."""
-        self._asked = False
+        asked, self._asked = self._asked, False
         self._edited_at = self._big_edited_at = self._soon_at = None
-        self._running_full = self._full_due or now - self._last_full >= DAY
+        due = self._full_due or now - self._last_full >= DAY
+        # Metered: only as asked for (one waiting goes once it is not).
+        self._running_full = due and (self._metered is None or asked)
         return self._running_full
 
     def ended(
@@ -166,12 +200,13 @@ class Schedule:
                 self._not_before = self._look_at
             return
         self._not_before = -math.inf
-        self._look_at = now + self._every
+        self._look_at = now + self._every_now()
         if stopped:
             if self._looks_again:
                 self._look_at = now + LOOK_AGAIN
             return
         self._looked = now
+        self._through = True
         if self._running_full:
             self._full_due = False
             self._last_full = now

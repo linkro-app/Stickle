@@ -408,6 +408,13 @@ These files are not encrypted: keep them somewhere safe.</numerusform>
             <numerusform>%Ln notes to upload · trying again shortly</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%Ln note(s) to upload</source>
+        <translation>
+            <numerusform>%Ln note to upload</numerusform>
+            <numerusform>%Ln notes to upload</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Tray</name>

@@ -1997,6 +1997,13 @@ Search, the trash and your data (backups, export, notes from other apps) are in 
     </message>
 </context>
 <context>
+    <name>MeteredLine</name>
+    <message>
+        <source>&amp;Open connection settings</source>
+        <translation>연결 설정 열기(&amp;O)</translation>
+    </message>
+</context>
+<context>
     <name>MissedDialog</name>
     <message>
         <source>Missed reminders</source>
@@ -4148,6 +4155,10 @@ Your notes as they are now are backed up first, so you can come back to them the
         </translation>
     </message>
     <message>
+        <source>This computer is on a metered connection. You can have Stickle sync less often on such connections under Settings, Connections.</source>
+        <translation>이 PC가 데이터 요금제 연결을 쓰고 있습니다. 이런 연결에서 동기화를 덜 자주 하도록 설정 &apos;연결&apos;에서 정할 수 있습니다.</translation>
+    </message>
+    <message>
         <source>Couldn&apos;t go back to the backup. Your notes are as they were.</source>
         <translation>백업으로 되돌리지 못했습니다. 메모는 그대로입니다.</translation>
     </message>
@@ -4292,6 +4303,26 @@ Your notes as they are now are backed up first, so you can come back to them the
         <translation>짧게 하면 빨리 보이지만 노트북이라면 배터리를 조금 더 씁니다.</translation>
     </message>
     <message>
+        <source>On a &amp;metered connection:</source>
+        <translation>데이터 요금제 연결에서(&amp;M):</translation>
+    </message>
+    <message>
+        <source>As usual</source>
+        <translation>평소대로</translation>
+    </message>
+    <message>
+        <source>Get changes every 30 minutes</source>
+        <translation>30분마다 받기</translation>
+    </message>
+    <message>
+        <source>Get changes every hour</source>
+        <translation>1시간마다 받기</translation>
+    </message>
+    <message>
+        <source>Only when I choose Sync now</source>
+        <translation>&apos;지금 동기화&apos;를 누를 때만</translation>
+    </message>
+    <message>
         <source>Computers that sync</source>
         <translation>동기화하는 PC</translation>
     </message>
@@ -4318,6 +4349,14 @@ Your notes as they are now are backed up first, so you can come back to them the
     <message>
         <source>This computer — %1</source>
         <translation>이 PC — %1</translation>
+    </message>
+    <message>
+        <source>This computer doesn&apos;t say whether its connection is metered, so this has no effect here.</source>
+        <translation>이 PC는 데이터 요금제 연결인지 알려 주지 않아 여기서는 이 설정이 쓰이지 않습니다.</translation>
+    </message>
+    <message>
+        <source>A metered connection is one you pay for by the amount, as a phone&apos;s often is. Notes you change here still go up at once, unless you choose the last.</source>
+        <translation>데이터 요금제 연결은 휴대폰 테더링처럼 쓴 만큼 요금을 내는 연결입니다. 이 PC에서 고친 메모는 그래도 바로 올라갑니다. 마지막 것을 고르면 올리기도 누를 때까지 기다립니다.</translation>
     </message>
 </context>
 <context>
@@ -4580,6 +4619,24 @@ Your notes as they are now are backed up first, so you can come back to them the
         <translation>
             <numerusform>올릴 메모 %Ln개 · 곧 다시 올립니다</numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln note(s) to upload</source>
+        <translation>
+            <numerusform>올릴 메모 %Ln개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Metered connection: only when you choose Sync now</source>
+        <translation>데이터 요금제 연결: &apos;지금 동기화&apos;를 누를 때만</translation>
+    </message>
+    <message>
+        <source>Metered connection: every 30 minutes</source>
+        <translation>데이터 요금제 연결: 30분마다</translation>
+    </message>
+    <message>
+        <source>Metered connection: every hour</source>
+        <translation>데이터 요금제 연결: 1시간마다</translation>
     </message>
 </context>
 <context>

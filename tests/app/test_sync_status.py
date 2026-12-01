@@ -1,5 +1,6 @@
 """The one line that says how sync stands: which of them shows, and what it says."""
 
+import pytest
 from PySide6.QtCore import QDate, QDateTime, QLocale, QTime
 from pytestqt.qtbot import QtBot
 
@@ -9,6 +10,7 @@ from stickle.app.times import moment_text
 from stickle.data.sync_connection import ONEDRIVE, WEBDAV
 from stickle.sync.engine import GETTING, PUTTING, Report
 from stickle.sync.outcome import Outcome, Stopped
+from stickle.sync.schedule import ONLY_ASKED
 
 CLOUD = WEBDAV
 
@@ -237,3 +239,41 @@ def test_what_is_the_same_for_every_cloud_names_onedrive(qtbot: QtBot) -> None:
     status.round_ended(Ended(Report(), Outcome(full=True)))
     assert status.text() == "Uploads stopped — your OneDrive is full"
     assert status.notice().startswith("OneDrive is full, so uploads stopped.")
+
+
+# On a metered connection, as chosen for it
+
+
+@pytest.mark.parametrize(
+    ("every", "said"),
+    [
+        (30 * 60.0, "Metered connection: every 30 minutes"),
+        (60 * 60.0, "Metered connection: every hour"),
+        (ONLY_ASKED, "Metered connection: only when you choose Sync now"),
+    ],
+)
+def test_on_a_metered_connection_it_says_how_it_goes_after_when(
+    qtbot: QtBot, every: float, said: str
+) -> None:
+    line = Line()
+    line.status.set_metered(every)
+    assert line.changes == 1
+    assert line.status.text() == f"Synced with WebDAV · {at_two_past_five()} · {said}"
+    line.status.set_metered(None)
+    assert line.status.text() == f"Synced with WebDAV · {at_two_past_five()}"
+
+
+def test_only_asked_for_what_waits_to_go_up_waits_for_that(qtbot: QtBot) -> None:
+    line = Line()
+    line.status.set_metered(ONLY_ASKED)
+    line.to_put = 3
+    text = line.ended(Outcome(wait=15.0, failures=1))
+    assert text == "3 note(s) to upload · Metered connection: only when you choose Sync now"
+
+
+def test_before_anything_is_known_it_says_it_is_metered(qtbot: QtBot) -> None:
+    line = Line()
+    line.synced = None
+    line.ended()
+    line.status.set_metered(60 * 60.0)
+    assert line.status.text() == "Metered connection: every hour"

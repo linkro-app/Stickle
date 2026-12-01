@@ -41,6 +41,10 @@ from stickle.data.notes import NoteRepository
 from stickle.data.schema import open_store
 from stickle.data.settings import (
     GOING_BACK_FAILED,
+    METERED_HOUR,
+    METERED_SHOWN,
+    METERED_TOLD,
+    METERED_USUAL,
     SYNC_GONE_BACK,
     SYNC_LET_GO,
     SYNC_SECRETS_RESEALED,
@@ -94,9 +98,12 @@ class FakeSync(QObject):
     unmatched_changed = Signal(object)
     round_shown = Signal(object)
     moving = Signal(str, int, int)
+    metered_changed = Signal()
 
     def __init__(self, stopped: Stopped | None = None, login: Login = LOGIN) -> None:
         super().__init__()
+        self.metered = False
+        self.choice = METERED_USUAL
         self.status = SyncStatus(
             login.kind,
             stopped,
@@ -109,6 +116,14 @@ class FakeSync(QObject):
 
     def kept_login(self) -> Login:
         return self.login
+
+    def metered_choice(self) -> str:
+        return self.choice
+
+    def on_metered(self, metered: bool) -> None:
+        """As Syncing tells of the connection metered, or not any more."""
+        self.metered = metered
+        self.metered_changed.emit()
 
     def ended(
         self,
@@ -846,3 +861,79 @@ def test_a_going_back_that_failed_is_told_in_korean(
 
     assert line.label.text() == "백업으로 되돌리지 못했습니다. 메모는 그대로입니다."
     assert line.action_button.text() == "다시 해 보기(&I)…"
+
+
+# The first metered connection
+
+METERED_TEXT = (
+    "This computer is on a metered connection. You can have Stickle sync less often on such"
+    " connections under Settings, Connections."
+)
+
+
+def test_the_first_metered_connection_is_told_once_with_the_way_to_the_choice(
+    qtbot: QtBot, settings: Settings
+) -> None:
+    at = manager_of(qtbot, settings)
+    sync = at.follow(FakeSync())
+    line = at.window.metered_line
+    assert line.isHidden()
+    sync.on_metered(True)
+    assert not line.isHidden() and line.label.text() == METERED_TEXT
+    assert line.action_button.text() == "&Open connection settings"
+    assert at.told == [METERED_TEXT]  # the window was closed
+    line.action_button.click()
+    assert at.window.settings.isVisible()
+    assert at.window.settings.tabs.currentWidget() is at.window.settings.connections_page
+    at.window.settings.close()
+    assert not line.isHidden()  # the way on leaves it there
+    sync.on_metered(False)
+    sync.on_metered(True)
+    assert at.told == [METERED_TEXT]
+    line.ok_button.click()
+    assert line.isHidden()
+    sync.on_metered(False)
+    sync.on_metered(True)
+    assert line.isHidden() and at.told == [METERED_TEXT]
+
+
+def test_told_of_it_it_stays_until_ok_at_the_next_start_and_never_comes_again(
+    qtbot: QtBot, settings: Settings
+) -> None:
+    manager_of(qtbot, settings).follow(FakeSync()).on_metered(True)
+    again = manager_of(qtbot, settings)
+    assert not again.window.metered_line.isHidden()
+    again.follow(FakeSync()).on_metered(True)
+    assert again.told == []
+    again.window.metered_line.ok_button.click()
+    assert not settings.get(METERED_SHOWN) and settings.get(METERED_TOLD)
+    once_more = manager_of(qtbot, settings)
+    once_more.follow(FakeSync()).on_metered(True)
+    assert once_more.window.metered_line.isHidden() and once_more.told == []
+
+
+def test_with_something_chosen_for_a_metered_connection_already_it_is_not_told(
+    qtbot: QtBot, settings: Settings
+) -> None:
+    at = manager_of(qtbot, settings)
+    sync = FakeSync()
+    sync.choice = METERED_HOUR
+    at.follow(sync).on_metered(True)
+    assert at.window.metered_line.isHidden() and at.told == []
+
+
+def test_on_a_metered_connection_as_sync_starts_it_is_told_then(
+    qtbot: QtBot, settings: Settings
+) -> None:
+    at = manager_of(qtbot, settings)
+    sync = FakeSync()
+    sync.metered = True
+    at.follow(sync)
+    assert not at.window.metered_line.isHidden() and at.told == [METERED_TEXT]
+
+
+def test_with_the_window_open_the_system_is_not_told(qtbot: QtBot, settings: Settings) -> None:
+    at = manager_of(qtbot, settings)
+    at.window.show()
+    at.follow(FakeSync()).on_metered(True)
+    assert not at.window.metered_line.isHidden() and at.told == []

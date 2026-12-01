@@ -28,6 +28,8 @@ from PySide6.QtGui import QGuiApplication
 
 from stickle.app.background import work_goes_on
 from stickle.app.labels import mark_name
+from stickle.app.metered import Metered
+from stickle.app.metered import shared as shared_metered
 from stickle.app.notes import NoteManager
 from stickle.app.reminders import ReminderKeeper
 from stickle.app.sync_status import SyncStatus, cloud_name
@@ -47,7 +49,15 @@ from stickle.data.backups import take
 from stickle.data.database import open_database
 from stickle.data.notes import NoteRepository
 from stickle.data.record_stamps import SETTING
-from stickle.data.settings import DEVICE_NAME, SYNC_EVERY, Settings
+from stickle.data.settings import (
+    DEVICE_NAME,
+    METERED_ASKED,
+    METERED_HALF_HOUR,
+    METERED_HOUR,
+    SYNC_EVERY,
+    SYNC_METERED,
+    Settings,
+)
 from stickle.data.sync_connection import DROPBOX, ONEDRIVE, WEBDAV, Login
 from stickle.platform.clocks import since_start
 from stickle.sync import diagnostics
@@ -64,7 +74,7 @@ from stickle.sync.format import DEVICES, item_path
 from stickle.sync.keys import Follow
 from stickle.sync.outcome import LONGEST_WAIT, Outcome, Stopped, after
 from stickle.sync.runner import Runner, Until
-from stickle.sync.schedule import EVERY, START_WAIT, Schedule
+from stickle.sync.schedule import EVERY, ONLY_ASKED, START_WAIT, Schedule
 from stickle.sync.secret_key import SecretFollow, SecretOther
 from stickle.sync.targets.base import (
     AsRead,
@@ -91,6 +101,9 @@ CACHE_KIB = 512
 OFFSET_KEPT_WITHIN = 1_000  # ms: the cloud's clock is not written down for less
 BIG_TEXT = 48 * 1024  # bytes: a note's file is a third bigger, so over 64 KB
 ROWS_LOOKED_AT = 100  # notes changed at once beyond which they are not weighed
+# On a metered connection, as chosen for it: looks this far apart at least (the
+# usual way: none here).
+METERED_EVERY = {METERED_HALF_HOUR: 30 * 60.0, METERED_HOUR: 60 * 60.0, METERED_ASKED: ONLY_ASKED}
 # Tables holding what goes to the cloud (those without a rowid are never told of,
 # but each goes with a change to one of these).
 SYNCED = frozenset(
@@ -546,6 +559,8 @@ class Syncing(QObject):
     unsent_changed = Signal(object)
     # The secret notes that stay here until their password is matched (ids).
     unmatched_changed = Signal(object)
+    # On a metered connection or not any more, or what was chosen for one changed.
+    metered_changed = Signal()
     _round_ended = Signal(object)
 
     def __init__(
@@ -563,12 +578,14 @@ class Syncing(QObject):
         take_keys: TakeKeys | None = None,
         onedrive: App | None = None,
         dropbox: DropboxApp | None = None,
+        metered: Metered | None = None,
     ) -> None:
         """store, key: the notes database. make_target: how to reach the cloud,
         if not as login says (given the two things to tell of what it hears).
         start_wait: seconds from now to the first round of its own. take_keys:
         what takes the vault's recovery key or master password here. onedrive,
-        dropbox: Stickle as registered there, if not as this build has it."""
+        dropbox: Stickle as registered there, if not as this build has it.
+        metered: what tells of a metered connection (else the app's)."""
         super().__init__()
         self._connection = connection
         self._manager = manager
@@ -620,9 +637,11 @@ class Syncing(QObject):
         self._looking_again = QTimer(self)
         self._looking_again.setSingleShot(True)
         self._looking_again.timeout.connect(self.left)
-        self._watching = threading.Lock()  # for the two below
+        self._watching = threading.Lock()  # for the three below
         self._watcher: Watcher | None = None
         self._watched = False  # no watcher from now on
+        self._metered_every: float | None = None  # on a metered connection: as chosen
+        self._metered = metered or shared_metered()
 
     @staticmethod
     def _now() -> float:
@@ -638,6 +657,8 @@ class Syncing(QObject):
         application = QGuiApplication.instance()
         if isinstance(application, QGuiApplication):
             application.applicationStateChanged.connect(self._state_changed)
+        self._metered.changed.connect(self._follow_metered)
+        self._follow_metered()
         self.runner.start()
 
     @staticmethod
@@ -679,7 +700,8 @@ class Syncing(QObject):
             return
         runner = self.runner
         with self._watching:
-            if self._watcher is not None or self._watched:
+            # On a metered connection: not watched, until it is not any more.
+            if self._watcher is not None or self._watched or self._metered_every is not None:
                 return
             self._watcher = Watcher(
                 target.feed(DEVICES),
@@ -779,6 +801,44 @@ class Syncing(QObject):
         """What the other devices call this one; empty: as its system calls it."""
         Settings(self._connection).set(DEVICE_NAME, name)
         self.runner.edited()
+
+    def _follow_metered(self) -> None:
+        """Rounds as chosen for a metered connection while this one is (Dropbox's
+        long poll let go of meanwhile: a request kept waiting all along), as
+        usual again once it is not."""
+        every = None
+        if self._metered.metered:
+            every = METERED_EVERY.get(Settings(self._connection).get(SYNC_METERED))
+        with self._watching:
+            changed = every != self._metered_every
+            self._metered_every = every
+            watcher = None
+            if changed and every is not None:
+                watcher, self._watcher = self._watcher, None
+        if watcher is not None:
+            watcher.stop(0.0)
+            self.runner.set_every(EVERY)
+        if changed:
+            self.runner.set_metered(every)
+            self.status.set_metered(every)
+        self.metered_changed.emit()  # metered or not, whatever was chosen: told
+
+    @property
+    def metered(self) -> bool:
+        """Whether this computer's connection is metered, as its system tells."""
+        return self._metered.metered
+
+    @property
+    def metered_known(self) -> bool:
+        """Whether its system tells that at all."""
+        return self._metered.known
+
+    def metered_choice(self) -> str:
+        return Settings(self._connection).get(SYNC_METERED)
+
+    def set_metered_choice(self, choice: str) -> None:
+        Settings(self._connection).set(SYNC_METERED, choice)
+        self._follow_metered()
 
     def looks_every(self) -> int:
         return Settings(self._connection).get(SYNC_EVERY)
