@@ -71,9 +71,15 @@ def deleted_on(note: Note) -> str:
 
 
 class NoteList(QWidget):
-    def __init__(self, notes: NoteManager, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, notes: NoteManager, parent: QWidget | None = None, rests_while_hidden: bool = False
+    ) -> None:
+        """rests_while_hidden: changes to the notes are shown once it is seen, not
+        while it is out of sight (a thousand notes taken in, say)."""
         super().__init__(parent)
         self._notes = notes
+        self._rests = rests_while_hidden
+        self.stale = False  # notes changed while it rested: shown when it is seen
         self._categories: list[Category] = []
         self._marks: list[Mark] = []
         self.label = QLabel(self)
@@ -125,8 +131,8 @@ class NoteList(QWidget):
         self._refresh_soon = QTimer(self)
         self._refresh_soon.setSingleShot(True)
         self._refresh_soon.setInterval(REFRESH_DELAY_MS)
-        self._refresh_soon.timeout.connect(self.refresh)
-        notes.changed.connect(self.refresh)
+        self._refresh_soon.timeout.connect(self._changed)
+        notes.changed.connect(self._changed)
         notes.note_saved.connect(self._refresh_soon.start)
         if notes.reminders is not None:
             notes.reminders.changed.connect(self._refresh_soon.start)
@@ -188,7 +194,7 @@ class NoteList(QWidget):
         )
         self.empty_button.setText(self.tr("Empty the trash…"))
         self.trash_button.setText(self.tr("Show in the trash"))
-        self.refresh()
+        self._changed()
 
     def _fill_filters(self) -> None:
         """The categories and marks there are now, keeping what was chosen if it
@@ -289,8 +295,17 @@ class NoteList(QWidget):
         self.search_box.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search_box.selectAll()
 
+    def _changed(self) -> None:
+        """The notes or their words changed: shown now, or when it is seen."""
+        if self._rests and not self.isVisible():
+            self._refresh_soon.stop()
+            self.stale = True
+            return
+        self.refresh()
+
     def refresh(self) -> None:
         """Show the notes as they are stored now, keeping the one selected."""
+        self.stale = False
         self._search_soon.stop()
         self._fill_filters()
         reminders = self._notes.reminders

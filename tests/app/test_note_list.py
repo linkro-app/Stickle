@@ -1,7 +1,7 @@
 """The list of notes in the Stickle window."""
 
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import apsw
@@ -26,13 +26,17 @@ KEY = secrets.token_bytes(32)
 
 
 class App:
-    def __init__(self, connection: apsw.Connection) -> None:
+    def __init__(self, connection: apsw.Connection, rests: bool = False) -> None:
         self.notes = NoteRepository(connection)
         self.settings = Settings(connection)
         self.labels = LabelRepository(connection)
         self.manager = NoteManager(self.notes, idle_ms=10, max_ms=50, labels=self.labels)
         self.window = StickleWindow(
-            self.manager, Translations(), lambda: None, settings=self.settings
+            self.manager,
+            Translations(),
+            lambda: None,
+            settings=self.settings,
+            rests_while_hidden=rests,
         )
 
     def rows(self) -> list[str]:
@@ -173,6 +177,103 @@ def test_the_list_follows_notes_made_and_changed_while_it_is_open(app: App, qtbo
     app.manager.save(note)
     qtbot.wait(REFRESH_DELAY_MS + 100)
     assert app.rows() == ["고친 제목"]
+
+
+@pytest.fixture
+def resting(qtbot: QtBot, connection: apsw.Connection) -> Iterator[App]:
+    """As the app makes it: brought up to date once it is seen."""
+    app = App(connection, rests=True)
+    yield app
+    app.close()
+
+
+def looks_counted(app: App, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Each time the notes are looked through for the window, by what for."""
+    looks: list[str] = []
+    for name in ("listed_notes", "hidden_notes", "trash_notes", "last_deleted"):
+        real: Callable[..., object] = getattr(app.manager, name)
+
+        def counted(*args: object, name: str = name, real: Callable[..., object] = real) -> object:
+            looks.append(name)
+            return real(*args)
+
+        monkeypatch.setattr(app.manager, name, counted)
+    return looks
+
+
+def test_a_window_never_opened_does_not_list_notes_as_they_change(
+    resting: App, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looks = looks_counted(resting, monkeypatch)
+    first = resting.note("첫 메모")
+    second = resting.note("둘째 메모")
+    first.editor.insertPlainText(" 고침")
+    resting.manager.save(first)
+    resting.manager.delete(second)
+    qtbot.wait(REFRESH_DELAY_MS + 100)
+    assert resting.rows() == []
+    assert looks == []
+
+    resting.window.open()
+    qtbot.waitExposed(resting.window)
+    assert resting.rows() == ["첫 메모 고침"]
+    assert resting.window.restore_button.isEnabled()  # the note just deleted
+    assert resting.window.note_list.list.currentRow() == 0
+
+
+def test_a_closed_window_catches_up_when_it_opens_again_keeping_the_selection(
+    resting: App, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chosen = resting.note("가")
+    kept = resting.note("나")
+    resting.window.open()
+    qtbot.waitExposed(resting.window)
+    resting.select("가")
+    resting.window.hide()
+
+    looks = looks_counted(resting, monkeypatch)
+    kept.editor.insertPlainText(" 고침")
+    resting.manager.save(kept)
+    qtbot.wait(REFRESH_DELAY_MS + 100)
+    assert resting.rows() == ["나", "가"]  # as it was last seen
+    assert looks == []
+
+    resting.window.open()
+    qtbot.waitExposed(resting.window)
+    assert resting.rows() == ["나 고침", "가"]
+    assert resting.window.note_list.selected_id() == chosen.note_id
+
+
+def test_a_note_edited_out_of_sight_shows_however_the_window_comes_back(
+    resting: App, qtbot: QtBot
+) -> None:
+    note = resting.note("처음")
+    resting.window.open()
+    qtbot.waitExposed(resting.window)
+    resting.window.hide()
+    note.editor.insertPlainText(" 고침")
+    resting.manager.save(note)
+    qtbot.wait(REFRESH_DELAY_MS + 100)
+
+    resting.window.show()  # not through open(): as the desktop may bring it back
+    qtbot.waitExposed(resting.window)
+    assert resting.rows() == ["처음 고침"]
+
+
+def test_an_open_window_that_rests_while_hidden_still_follows_each_change(
+    resting: App, qtbot: QtBot
+) -> None:
+    resting.window.open()
+    qtbot.waitExposed(resting.window)
+    note = resting.note("처음 제목")
+    qtbot.wait(REFRESH_DELAY_MS + 100)
+    assert resting.rows() == ["처음 제목"]
+
+    note.editor.selectAll()
+    note.editor.insertPlainText("고친 제목")
+    resting.manager.save(note)
+    qtbot.wait(REFRESH_DELAY_MS + 100)
+    assert resting.rows() == ["고친 제목"]
 
 
 def test_the_list_has_the_keyboard_when_the_window_opens(app: App, qtbot: QtBot) -> None:

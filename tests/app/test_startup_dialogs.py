@@ -13,7 +13,7 @@ from pytestqt.qtbot import QtBot
 
 from stickle.app.password_dialog import PasswordDialog
 from stickle.app.recovery_dialog import Choice, Problem, RecoveryDialog, diagnostics
-from stickle.app.startup import open_notes
+from stickle.app.startup import CACHE_KIB, open_notes
 from stickle.crypto.key_files import A
 from stickle.data import schema
 from stickle.data.database import open_database
@@ -102,6 +102,14 @@ def test_first_start_asks_nothing(qtbot: QtBot, tmp_path: Path) -> None:
     connection.close()
     assert backend.writes == 1
     assert not (tmp_path / A).exists()
+
+
+def test_the_notes_are_opened_with_a_small_page_cache(qtbot: QtBot, tmp_path: Path) -> None:
+    connection = open_notes(Unlock(tmp_path, store_of(Backend()), FAST), never, never)
+    assert connection is not None
+    assert connection.pragma("cache_size") == -CACHE_KIB
+    assert CACHE_KIB < 2000  # SQLite's own
+    connection.close()
 
 
 # C. Locked store with notes present: explained, then retried after unlocking.

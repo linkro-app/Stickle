@@ -28,6 +28,7 @@ from PySide6.QtGui import (
     QPen,
     QResizeEvent,
     QShortcut,
+    QShowEvent,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -144,9 +145,14 @@ class StickleWindow(QWidget):
         full_screen: FullScreenWatch | None = None,
         sync_lines: Callable[[], Sequence[str]] = lambda: (),
         sync_setup: SyncSetup | None = None,
+        rests_while_hidden: bool = False,
     ) -> None:
+        """rests_while_hidden: the list and what is said of the notes are brought
+        up to date once it is seen, not while it is out of sight."""
         super().__init__()
         self._notes = notes
+        self._rests = rests_while_hidden
+        self._stale = False  # notes changed while it rested: shown when it is seen
         self._translations = translations
         self._settings = settings
         # Above the others while in use, from when open() puts it there.
@@ -286,7 +292,7 @@ class StickleWindow(QWidget):
         self.portable_label.setVisible(portable_folder is not None)
         QGuiApplication.clipboard().dataChanged.connect(self.refresh_clipboard)
 
-        self.note_list = NoteList(notes, self)
+        self.note_list = NoteList(notes, self, rests_while_hidden)
         self.show_all_button = QPushButton(self)
         self.show_all_button.clicked.connect(notes.show_all_hidden)
         self.restore_button = ElidedButton(self)
@@ -587,7 +593,12 @@ class StickleWindow(QWidget):
         self.open_settings(self.settings.shortcuts_page)
 
     def refresh(self) -> None:
-        """Show the notes and the note just deleted as they are now."""
+        """Show the notes and the note just deleted as they are now (or when it
+        is seen, if it rests while hidden)."""
+        if self._rests and not self.isVisible():
+            self._stale = True
+            return
+        self._stale = False
         self.note_list.refresh()
         self.show_all_button.setEnabled(bool(self._notes.hidden_notes()))
         self.refresh_view()  # categories may have been made, renamed or deleted
@@ -833,6 +844,12 @@ class StickleWindow(QWidget):
             # Some desktops tell only the application in front that the clipboard changed.
             self.refresh_clipboard()
         return super().event(event)
+
+    @override
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._stale or self.note_list.stale:
+            self.refresh()
 
     @override
     def hideEvent(self, event: QHideEvent) -> None:

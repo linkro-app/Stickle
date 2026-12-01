@@ -1599,6 +1599,7 @@ def run(
             full_screen=full_screen,
             sync_lines=lambda: sync_lines(switch.syncing),
             sync_setup=sync_setup,
+            rests_while_hidden=True,
         )
         connect_stickle_window(stickle_window, manager, tray if tray_available else None, app.quit)
         if unlock is not None:
