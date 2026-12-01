@@ -504,6 +504,17 @@ class LockedFace(QLabel):
         super().keyPressEvent(event)
 
 
+def _smaller(font: QFont) -> bool:
+    """The font made a little smaller; False if it is as small as it goes."""
+    if font.pointSizeF() > 6:
+        font.setPointSizeF(font.pointSizeF() * 0.95)
+    elif font.pixelSize() > 8:
+        font.setPixelSize(font.pixelSize() - 1)
+    else:
+        return False
+    return True
+
+
 class TitleBar(QWidget):
     """Drag handle with the menu and hide buttons. Right-clicking it opens the menu,
     double-clicking it folds or unfolds the note, and a folded note shows its title."""
@@ -586,15 +597,27 @@ class TitleBar(QWidget):
             margins = layout.contentsMargins()
             room -= margins.top() + margins.bottom()
         font = QFont(self.font())
-        while QFontMetrics(font).height() > room:
-            if font.pointSizeF() > 6:
-                font.setPointSizeF(font.pointSizeF() * 0.95)
-            elif font.pixelSize() > 8:
-                font.setPixelSize(font.pixelSize() - 1)
-            else:
-                break
+        while self._title_height(font) > room and _smaller(font):
+            pass
         self.title.setFont(font)
         self._elide()
+
+    def _title_height(self, font: QFont) -> int:
+        """How tall the title takes in that font, as its label measures it:
+        letters the font has not come from another one, which may space its
+        lines more (Korean on Ubuntu and Fedora), so the font's own lines are
+        not enough to go by."""
+        metrics = QFontMetrics(font)
+        shown = metrics.elidedText(
+            self._full_title, Qt.TextElideMode.ElideRight, self.title.width()
+        )
+        if not shown:
+            return metrics.height()
+        flags = self.title.alignment() & ~(
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter
+        )
+        taken = metrics.boundingRect(0, 0, 0, 2000, int(flags.value), shown).height()
+        return max(metrics.height(), taken)
 
     @override
     def changeEvent(self, event: QEvent) -> None:
@@ -633,7 +656,7 @@ class TitleBar(QWidget):
     def set_title(self, title: str) -> None:
         """Shown while the note is folded, shortened to the width it has."""
         self._full_title = title
-        self._elide()
+        self._fit_title()
 
     def _elide(self) -> None:
         metrics = self.title.fontMetrics()
@@ -644,7 +667,7 @@ class TitleBar(QWidget):
     @override
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
-        self._elide()
+        self._fit_title()  # more of the title shown, or less
 
     @override
     def event(self, event: QEvent) -> bool:

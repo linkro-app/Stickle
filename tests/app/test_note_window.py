@@ -1,4 +1,6 @@
+import os
 from collections.abc import Iterator
+from pathlib import Path
 from typing import override
 
 import pytest
@@ -6,6 +8,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt
 from PySide6.QtGui import (
     QContextMenuEvent,
     QFont,
+    QFontDatabase,
     QFontMetrics,
     QIcon,
     QImage,
@@ -155,6 +158,99 @@ def test_letters_taller_than_the_bar_has_room_for_are_made_a_little_smaller(
     assert QFontMetrics(bar.title.font()).height() <= bar.title.height() < TITLE_BAR_HEIGHT
     assert bar.title.font().pointSizeF() < letters.pointSizeF()
     assert bar.height() == TITLE_BAR_HEIGHT  # the note the same size everywhere
+
+
+@pytest.fixture
+def latin_and_korean_fonts(qapp: QApplication) -> Iterator[None]:
+    """Off-screen on Windows, Qt finds no fonts: a Latin one and a Korean one
+    brought in, so that Korean letters come from a font other than the bar's."""
+    if QFontDatabase.families() or os.name != "nt":
+        yield
+        return
+    folder = Path(os.environ["WINDIR"]) / "Fonts"
+    added = [
+        QFontDatabase.addApplicationFont(str(folder / name)) for name in ("arial.ttf", "malgun.ttf")
+    ]
+    assert -1 not in added
+    yield
+    for font in added:
+        QFontDatabase.removeApplicationFont(font)
+
+
+def _needs_a_smaller_font(title: str, room: int) -> QFont | None:
+    """A size of a Latin font whose own lines fit room, while the title's letters
+    from another font take more; None where this system has no such fonts."""
+    for size in range(10, 30):
+        font = QFont("Arial")
+        font.setPixelSize(size)
+        metrics = QFontMetrics(font)
+        taken = metrics.boundingRect(0, 0, 0, 2000, 0, title).height()
+        if metrics.height() <= room < taken:
+            return font
+    return None
+
+
+def test_a_title_in_letters_of_another_font_still_fits_the_bar(
+    qtbot: QtBot, latin_and_korean_fonts: None
+) -> None:
+    # Found in a VM: on Ubuntu and Fedora a Korean title took 22 of the bar's 20,
+    # its letters from a font that spaces its lines more than the bar's own.
+    window = NoteWindow()
+    qtbot.addWidget(window)
+    bar = window.title_bar
+    letters = _needs_a_smaller_font("은행", TITLE_BAR_HEIGHT - 2)
+    if letters is not None:
+        bar.setFont(letters)
+    bar.set_title("은행")
+    bar.title.show()  # as on a folded or a secret note
+    window.show()
+    QApplication.processEvents()
+
+    assert bar.title.sizeHint().height() <= bar.title.height()
+    assert bar.height() == TITLE_BAR_HEIGHT
+    if letters is not None:  # this system has such fonts (Windows here does)
+        assert bar.title.font().pixelSize() < letters.pixelSize()
+
+
+def test_a_title_made_longer_is_fitted_anew(qtbot: QtBot, latin_and_korean_fonts: None) -> None:
+    window = NoteWindow()
+    qtbot.addWidget(window)
+    bar = window.title_bar
+    letters = _needs_a_smaller_font("은행", TITLE_BAR_HEIGHT - 2)
+    if letters is not None:
+        bar.setFont(letters)
+    bar.set_title("Bank")
+    bar.title.show()
+    window.show()
+    QApplication.processEvents()
+
+    bar.set_title("Bank 은행")
+    QApplication.processEvents()
+
+    assert bar.title.sizeHint().height() <= bar.title.height()
+
+
+def test_more_of_a_title_shown_in_a_wider_note_is_fitted_anew(
+    qtbot: QtBot, latin_and_korean_fonts: None
+) -> None:
+    window = NoteWindow()
+    qtbot.addWidget(window)
+    bar = window.title_bar
+    letters = _needs_a_smaller_font("은행", TITLE_BAR_HEIGHT - 2)
+    if letters is not None:
+        bar.setFont(letters)
+    bar.set_title("Shopping list for the weekend 은행")
+    bar.title.show()
+    window.resize(200, 200)
+    window.show()
+    QApplication.processEvents()
+    assert "은" not in bar.title.text()  # shortened before its Korean letters
+
+    window.resize(900, 200)
+    QApplication.processEvents()
+
+    assert "은" in bar.title.text()
+    assert bar.title.sizeHint().height() <= bar.title.height()
 
 
 @pytest.mark.parametrize("scale", ICON_SCALES)
