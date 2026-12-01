@@ -125,8 +125,11 @@ def _scrolled(parent: QWidget) -> bool:
     return isinstance(area, QAbstractScrollArea) and area.viewport() is parent
 
 
-def outside(top: QWidget) -> list[str]:
-    """Parts past the edge of what they are in, and a window no small screen shows."""
+def outside(top: QWidget, small_screen: bool = True) -> list[str]:
+    """Parts past the edge of what they are in, and a window no small screen shows.
+
+    small_screen: False for a window made as narrow as it goes, which may then be
+    taller than a small screen (wider, it is not: its first size is judged so)."""
     found: list[str] = []
     for widget in _shown(top):
         parent = widget.parentWidget()
@@ -134,7 +137,7 @@ def outside(top: QWidget) -> list[str]:
             continue
         if not QRect(QPoint(0, 0), parent.size()).contains(widget.geometry()):
             found.append(f"{_said(widget)}: at {widget.geometry()}, in {parent.size()}")
-    if top.width() > SCREEN.width() or top.height() > SCREEN.height():
+    if small_screen and (top.width() > SCREEN.width() or top.height() > SCREEN.height()):
         found.append(f"the window: {top.width()}x{top.height()}")
     return found
 
@@ -176,14 +179,17 @@ def out_of_order(top: QWidget) -> list[str]:
     return [] if went == reads else [f"Tab goes {went}, it reads {reads}"]
 
 
-def problems(top: QWidget, keyboard: bool = True) -> dict[str, list[str]]:
+def problems(
+    top: QWidget, keyboard: bool = True, small_screen: bool = True
+) -> dict[str, list[str]]:
     """All that is wrong with a window in sight, check by check.
 
-    keyboard: False for a window that is not gone through with Tab."""
+    keyboard: False for a window that is not gone through with Tab. small_screen:
+    False for one made as narrow as it goes (see outside)."""
     checks = {
         "cut off": cut_off(top),
         "overlapping": overlapping(top),
-        "outside": outside(top),
+        "outside": outside(top, small_screen),
     }
     if keyboard:
         checks |= {

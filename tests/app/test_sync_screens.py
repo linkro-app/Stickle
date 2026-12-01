@@ -133,7 +133,8 @@ def test_the_settings_window_made_as_small_as_it_goes_still_holds_together(
     translations: Translations, language: str, name: str
 ) -> None:
     """Wrapped text is not told to the window: as narrow as it goes, it is still
-    as tall as that text needs there."""
+    as tall as that text needs there. Taller than a small screen then, it may be
+    (Korean on Ubuntu and Fedora): made wider it fits, as its first size does."""
     translations.apply(language)
     stage = Stage(translations)
     scene = _scene(name)
@@ -144,7 +145,7 @@ def test_the_settings_window_made_as_small_as_it_goes_still_holds_together(
         for _ in range(3):
             QApplication.processEvents()
         assert top.width() == top.minimumWidth()
-        assert problems(top, scene.keyboard) == {}
+        assert problems(top, scene.keyboard, small_screen=False) == {}
     finally:
         stage.end()
 
@@ -168,7 +169,7 @@ def test_the_settings_window_made_as_small_as_it_goes_holds_together_in_wider_le
         top.resize(1, 1)
         for _ in range(3):
             QApplication.processEvents()
-        assert problems(top, scene.keyboard) == {}
+        assert problems(top, scene.keyboard, small_screen=False) == {}
     finally:
         stage.end()
         QApplication.setFont(before)
