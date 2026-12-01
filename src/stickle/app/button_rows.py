@@ -4,7 +4,7 @@ from itertools import pairwise
 from typing import override
 
 from PySide6.QtCore import QEvent
-from PySide6.QtWidgets import QAbstractButton, QDialogButtonBox, QWidget
+from PySide6.QtWidgets import QAbstractButton, QDialogButtonBox, QPushButton, QWidget
 
 
 class ButtonRow(QDialogButtonBox):
@@ -21,6 +21,7 @@ class ButtonRow(QDialogButtonBox):
         handled = super().event(e)
         if e.type() == QEvent.Type.Show:
             self.follow_layout()
+            self.tell_the_default()
         return handled
 
     def follow_layout(self) -> None:
@@ -28,6 +29,17 @@ class ButtonRow(QDialogButtonBox):
         buttons = laid_out(self)
         for before, after in pairwise(buttons):
             QWidget.setTabOrder(before, after)
+
+    def tell_the_default(self) -> None:
+        """The button made the default before the row was in its dialog, made so
+        again: the dialog never learnt of it, and on showing gave Enter to the
+        first button Tab reaches, the one at the left of the row (Cancel, Back or
+        'I forgot the password' where the desktop puts it first)."""
+        for button in self.buttons():
+            if isinstance(button, QPushButton) and button.isDefault():
+                button.setDefault(False)
+                button.setDefault(True)
+                return
 
 
 def laid_out(row: QDialogButtonBox) -> list[QAbstractButton]:

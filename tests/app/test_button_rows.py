@@ -1,4 +1,5 @@
-"""Tab goes through a dialog's buttons as their row is laid out, on every desktop."""
+"""Tab goes through a dialog's buttons as their row is laid out, and Enter presses the
+one made default, on every desktop."""
 
 import pytest
 from PySide6.QtCore import Qt
@@ -9,6 +10,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QLineEdit,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -16,8 +18,9 @@ from pytestqt.qtbot import QtBot
 from screen_checks import out_of_order
 from test_master_password import GnomeButtonBox
 
-from stickle.app import recovery_key_dialog
+from stickle.app import password_dialog, recovery_key_dialog
 from stickle.app.button_rows import ButtonRow, laid_out
+from stickle.app.password_dialog import PasswordDialog
 from stickle.app.recovery_key_dialog import EnterRecoveryKeyDialog
 
 Role = QDialogButtonBox.ButtonRole
@@ -110,6 +113,75 @@ def test_a_button_shown_later_is_reached_in_its_place(qtbot: QtBot) -> None:
     QApplication.processEvents()
 
     assert _tabbed(field, 3) == _texts(laid_out(row))
+
+
+def test_enter_presses_the_button_made_default_before_the_row_was_in_its_window(
+    qtbot: QtBot,
+) -> None:
+    # As the dialogs do: the row is filled, and its default set, before the window
+    # has it. On showing, Qt gave Enter to the first button Tab reaches: Back here.
+    row = GnomeButtonBox()
+    acting = row.addButton("Open notes", Role.AcceptRole)
+    back = row.addButton("Back", Role.RejectRole)
+    assert isinstance(acting, QPushButton)
+    acting.setDefault(True)
+    pressed: list[str] = []
+    acting.clicked.connect(lambda: pressed.append("Open notes"))
+    back.clicked.connect(lambda: pressed.append("Back"))
+    _kept, field = _window(qtbot, row)
+    _show(qtbot, field)
+
+    assert laid_out(row) == [back, acting]  # Back first, as on GNOME
+    QTest.keyClick(field, Qt.Key.Key_Return)
+
+    assert pressed == ["Open notes"]
+
+
+def test_the_unlock_window_on_gnome_takes_the_password_with_enter(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Found in a VM: the password typed and Enter said "I forgot the password".
+    monkeypatch.setattr(password_dialog, "ButtonRow", GnomeButtonBox)
+    given: list[str] = []
+
+    def submit(password: str) -> str | None:
+        given.append(password)
+        return None
+
+    dialog = PasswordDialog(False, submit, can_recover=True, portable=True)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+    QApplication.processEvents()
+
+    assert _texts(laid_out(dialog.buttons))[0] == dialog.forgot_button.text()  # first, as on GNOME
+    QTest.keyClicks(dialog.password, "the round's password")
+    QTest.keyClick(dialog.password, Qt.Key.Key_Return)
+
+    assert given == ["the round's password"]
+    assert not dialog.forgot
+
+
+def test_the_recovery_key_window_on_gnome_opens_with_enter(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recovery_key_dialog, "ButtonRow", GnomeButtonBox)
+    given: list[str] = []
+
+    def submit(typed: str) -> str | None:
+        given.append(typed)
+        return None
+
+    dialog = EnterRecoveryKeyDialog(submit)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+    QApplication.processEvents()
+
+    QTest.keyClicks(dialog.key, "B1P9")
+    QTest.keyClick(dialog.key, Qt.Key.Key_Return)
+
+    assert given == ["B1P9"]  # Open notes, not Back
 
 
 def test_the_recovery_key_window_on_gnome_goes_as_it_reads(
