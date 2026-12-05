@@ -1271,6 +1271,11 @@ def run(
     # it a window shows the program's, Python's or the system's when run from source.
     app.setWindowIcon(make_icon())
     app.setQuitOnLastWindowClosed(False)
+    if sys.platform == "linux":
+        # A browser already running comes forward with the page Stickle opens.
+        from stickle.platform.linux.opening import bring_forward_what_is_opened
+
+        bring_forward_what_is_opened(app.platformName(), os.environ)
     # Qt and Python are loaded now; read again below once the notes are up, for
     # what was loaded after (a second read is served from memory).
     read_appimage_files()
@@ -1771,6 +1776,10 @@ def run(
             del sleep_watch, close_filter, unlock_watch, missed_window
     finally:
         watcher.close()
+        if sys.platform == "linux":
+            from stickle.platform.linux.opening import let_go
+
+            let_go()  # set, its handler must not outlive it: Qt would crash on it
         if connection is not None:
             if _restore_staged and unlock is not None and unlock.opened_key is not None:
                 finish_going_back(

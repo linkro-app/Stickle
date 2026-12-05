@@ -15,6 +15,10 @@ Bringing the Stickle window forward when Stickle is started again: Qt asks as
 the application, which window managers refuse when another program was used
 last, so it is asked as a taskbar would (see activate).
 
+Bringing forward what Stickle opens (a browser already running, say): a launch
+announced as the startup notification protocol has it, whose ID the program
+started is handed (see startup_id, and stickle.platform.linux.opening).
+
 This talks to the X server through its own libxcb connection (the library Qt
 itself uses on X11), so it needs nothing beyond what is already loaded.
 
@@ -22,7 +26,10 @@ Finding other programs' full-screen windows: see X11FullScreen.
 """
 
 import ctypes
+import itertools
 import logging
+import os
+import time
 from collections.abc import Collection
 
 from stickle.platform.full_screen import FullScreen
@@ -36,7 +43,16 @@ STRING = 31
 WINDOW = 33
 ALL_DESKTOPS = 0xFFFFFFFF  # _NET_WM_DESKTOP of a window shown on every desktop
 PROP_MODE_REPLACE = 0
+PROP_MODE_APPEND = 2
 SKIP_STATES = (b"_NET_WM_STATE_SKIP_TASKBAR", b"_NET_WM_STATE_SKIP_PAGER")
+# A window of our own, to hear the server's time from.
+INPUT_ONLY = 2  # a window class: never drawn, only told of events
+CW_EVENT_MASK = 1 << 11
+PROPERTY_CHANGE = 1 << 22  # the event mask of property changes
+PROPERTY_NOTIFY = 28
+NOW_WAIT_S = 1.0  # the longest the server's time is waited for
+# The startup notification protocol: a message cut into client messages of format 8.
+STARTUP_PIECE = 20  # bytes of the message each one carries
 
 
 class _Cookie(ctypes.Structure):
@@ -133,6 +149,31 @@ class _ClientMessage(ctypes.Structure):
     ]
 
 
+class _ClientMessage8(ctypes.Structure):
+    _fields_ = [
+        ("response_type", ctypes.c_uint8),
+        ("format", ctypes.c_uint8),
+        ("sequence", ctypes.c_uint16),
+        ("window", ctypes.c_uint32),
+        ("type", ctypes.c_uint32),
+        ("data", ctypes.c_uint8 * STARTUP_PIECE),
+    ]
+
+
+class _PropertyNotify(ctypes.Structure):
+    """An event as libxcb hands it, read as a property change (its type first)."""
+
+    _fields_ = [
+        ("response_type", ctypes.c_uint8),
+        ("pad0", ctypes.c_uint8),
+        ("sequence", ctypes.c_uint16),
+        ("window", ctypes.c_uint32),
+        ("atom", ctypes.c_uint32),
+        ("time", ctypes.c_uint32),
+        ("state", ctypes.c_uint8),
+    ]
+
+
 CLIENT_MESSAGE = 33
 STATE_ADD = 1
 SOURCE_APPLICATION = 1
@@ -196,6 +237,16 @@ class _Xcb:
         xcb.xcb_setup_roots_iterator.argtypes = [pointer]
         xcb.xcb_flush.restype = ctypes.c_int
         xcb.xcb_flush.argtypes = [pointer]
+        xcb.xcb_generate_id.restype = ctypes.c_uint32
+        xcb.xcb_generate_id.argtypes = [pointer]
+        xcb.xcb_create_window.restype = cookie
+        xcb.xcb_create_window.argtypes = [
+            pointer, ctypes.c_uint8, ctypes.c_uint32, ctypes.c_uint32,
+            ctypes.c_int16, ctypes.c_int16, ctypes.c_uint16, ctypes.c_uint16,
+            ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_uint32, pointer,
+        ]  # fmt: skip
+        xcb.xcb_poll_for_event.restype = ctypes.POINTER(_PropertyNotify)  # any: its type first
+        xcb.xcb_poll_for_event.argtypes = [pointer]
         libc.free.argtypes = [pointer]
         screen = ctypes.c_int(0)
         connection = xcb.xcb_connect(None, ctypes.byref(screen))
@@ -213,8 +264,10 @@ class _Xcb:
         for _ in range(screen.value):
             xcb.xcb_screen_next(ctypes.byref(screens))
         self.root = int(screens.data[0])
+        self.screen = screen.value
         self.state = self._atom(b"_NET_WM_STATE")
         self.skip = [self._atom(name) for name in SKIP_STATES]
+        self._window = 0  # our own, made when first wanted
 
     def _atom(self, name: bytes) -> int:
         cookie = self._xcb.xcb_intern_atom(self._connection, 0, len(name), name)
@@ -306,6 +359,56 @@ class _Xcb:
         # is refused when another program had the user's attention last.
         self._send(window, self._atom(b"_NET_ACTIVE_WINDOW"), [SOURCE_PAGER, 0, 0, 0, 0])
 
+    def now(self) -> int:
+        """The server's time now: a property of a window of our own touched, and
+        the time of the server's notice of it read back. OSError: no notice came."""
+        window = self._own_window()
+        self._xcb.xcb_change_property(
+            self._connection, PROP_MODE_APPEND, window, self._atom(b"_STICKLE_TIME"),
+            STRING, 8, 0, None,
+        )  # fmt: skip
+        self._xcb.xcb_flush(self._connection)
+        deadline = time.monotonic() + NOW_WAIT_S
+        while time.monotonic() < deadline:
+            event = self._xcb.xcb_poll_for_event(self._connection)
+            if not event:
+                time.sleep(0.002)
+                continue
+            try:
+                notice = event.contents
+                # The top bit marks an event another client sent; errors are type 0.
+                if notice.response_type & 0x7F == PROPERTY_NOTIFY and notice.window == window:
+                    return int(notice.time)
+            finally:
+                self._free(event)
+        raise OSError("the X server did not tell its time")
+
+    def announce_startup(self, startup_id: str) -> None:
+        """A launch announced, as the startup notification protocol has it: its
+        message to the root window in pieces, the first marked as the beginning."""
+        window = self._own_window()
+        begin = self._atom(b"_NET_STARTUP_INFO_BEGIN")
+        more = self._atom(b"_NET_STARTUP_INFO")
+        for at, piece in enumerate(startup_pieces(startup_id, self.screen)):
+            message = _ClientMessage8(CLIENT_MESSAGE, 8, 0, window, begin if at == 0 else more)
+            message.data[:] = list(piece)
+            self._xcb.xcb_send_event(
+                self._connection, 0, self.root, PROPERTY_CHANGE, ctypes.byref(message)
+            )
+        self._xcb.xcb_flush(self._connection)
+
+    def _own_window(self) -> int:
+        """A window of ours never shown, told of changes to its properties."""
+        if not self._window:
+            window = int(self._xcb.xcb_generate_id(self._connection))
+            mask = (ctypes.c_uint32 * 1)(PROPERTY_CHANGE)
+            self._xcb.xcb_create_window(
+                self._connection, 0, window, self.root, -1, -1, 1, 1, 0, INPUT_ONLY, 0,
+                CW_EVENT_MASK, mask,
+            )  # fmt: skip
+            self._window = window
+        return self._window
+
     def buttons(self) -> int:
         """The pointer's button and modifier mask, as the server has it now."""
         cookie = self._xcb.xcb_query_pointer(self._connection, self.root)
@@ -358,6 +461,38 @@ def activate(window: int) -> None:
     server = _server()
     if server is not None:
         server.activate(window)
+
+
+_launches = itertools.count(1)
+
+
+def startup_id() -> str | None:
+    """A launch announced to the X server now, its ID returned for the program
+    Stickle starts next: handed over as DESKTOP_STARTUP_ID, an X11 window manager
+    lets that program's window come forward, and handed over as Wayland's
+    XDG_ACTIVATION_TOKEN, so does GNOME, which takes the one for the other. Its
+    time is the server's now, after the click that asked for it. None: the X
+    server could not be asked."""
+    server = _server()
+    if server is None:
+        return None
+    try:
+        made = f"stickle-{os.getpid()}-{next(_launches)}_TIME{server.now()}"
+        server.announce_startup(made)
+    except OSError as error:
+        log.warning("x11: no startup ID: %s", type(error).__name__)
+        return None
+    return made
+
+
+def startup_pieces(startup_id: str, screen: int) -> list[bytes]:
+    """The message announcing a launch, ended by a NUL and cut into the pieces
+    client messages carry (the last filled out with NULs)."""
+    message = f'new: ID="{startup_id}" NAME="xdg-open" SCREEN={screen}'.encode() + b"\0"
+    return [
+        message[at : at + STARTUP_PIECE].ljust(STARTUP_PIECE, b"\0")
+        for at in range(0, len(message), STARTUP_PIECE)
+    ]
 
 
 def main_button_down() -> bool | None:
