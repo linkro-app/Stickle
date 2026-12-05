@@ -5085,6 +5085,10 @@ Your notes as they are now are backed up first, so you can come back to them the
         <translation>OneDrive(&amp;O) — Microsoft 개인 계정. 회사·학교 계정은 아직 안 됩니다.</translation>
     </message>
     <message>
+        <source>Choose Sign in with your browser… and the %1 sign-in page opens in your browser. Sign in there and allow Stickle. Your password goes only to %1; Stickle never sees it.</source>
+        <translation>[브라우저에서 로그인…]을 누르면 브라우저에 %1 로그인 페이지가 열립니다. 거기서 로그인하고 Stickle을 허용하세요. 비밀번호는 %1에만 넣으며 Stickle은 알 수 없습니다.</translation>
+    </message>
+    <message>
         <source>Sign in on the page that opened in your browser and allow Stickle. When you&apos;re done, you&apos;ll continue in this window.</source>
         <translation>브라우저에 열린 페이지에서 로그인하고 Stickle을 허용하세요. 끝나면 이 창에서 이어서 진행됩니다.</translation>
     </message>

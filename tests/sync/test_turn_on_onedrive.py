@@ -260,6 +260,28 @@ def test_without_stickle_registered_only_webdav_is_offered(
 
 # Signing in
 
+BEFORE_SIGNING_IN = (
+    "Choose Sign in with your browser… and the Microsoft sign-in page opens in your browser."
+    " Sign in there and allow Stickle. Your password goes only to Microsoft; Stickle never"
+    " sees it."
+)
+
+
+def test_until_the_browser_is_sent_the_page_says_what_signing_in_does(bench: Bench) -> None:
+    bench.to_sign_in()
+    window = bench.window
+    assert window.sign_in_intro.isVisibleTo(window)
+    assert window.sign_in_intro.text() == BEFORE_SIGNING_IN
+    # Told with the button that has the keyboard, as the page comes up.
+    assert window.next_button.accessibleDescription() == BEFORE_SIGNING_IN
+    bench.sign_in()
+    assert window.sign_in_intro.isHidden() and window.sign_in_waiting.isVisibleTo(window)
+    assert window.next_button.accessibleDescription() == ""
+    window.back_button.click()
+    bench.press()  # to it again: as before the browser was sent
+    assert window.sign_in_intro.isVisibleTo(window) and window.sign_in_waiting.isHidden()
+    assert window.next_button.accessibleDescription() == BEFORE_SIGNING_IN
+
 
 def test_the_browser_goes_to_microsoft_and_the_window_waits(bench: Bench) -> None:
     bench.to_sign_in()
@@ -351,6 +373,7 @@ def test_saying_no_to_stickle_is_said_and_keeps_nothing(bench: Bench) -> None:
     assert window.pages.current() is window.sign_in_page
     assert bench.said() == DECLINED
     assert window.sign_in_waiting.isHidden() and window.copy_button.isHidden()
+    assert window.sign_in_intro.isVisibleTo(window)  # what the button does, again
     assert not listening(port_of(address))
     assert not bench.logins and not bench.graph.graph_requests()
     again = bench.sign_in()  # and once more, anew
@@ -436,6 +459,7 @@ def test_no_listener_to_open_is_said(bench: Bench, monkeypatch: pytest.MonkeyPat
     assert not bench.opened
     assert bench.said() == "Couldn't start signing in. Try again."
     assert bench.window.sign_in_waiting.isHidden()
+    assert bench.window.sign_in_intro.isVisibleTo(bench.window)
 
 
 def test_onedrive_not_answering_after_signing_in_is_said(bench: Bench) -> None:
@@ -447,6 +471,9 @@ def test_onedrive_not_answering_after_signing_in_is_said(bench: Bench) -> None:
     bench.idle()
     assert bench.said() == "Couldn't reach OneDrive. Check your network and try again."
     assert not bench.logins
+    # [Try again] goes on as signed in: it sends no browser, and is not said to.
+    assert bench.window.next_button.text() == "&Try again"
+    assert bench.window.sign_in_intro.isHidden()
 
 
 def test_a_refresh_token_turned_down_after_signing_in_leads_back_to_signing_in(
@@ -476,6 +503,7 @@ def test_going_on_again_looks_with_the_token_kept(
     vault = vault_there(graph)
     graph.issued_refresh.clear()
     bench = make_bench(qtbot, graph, opened, again=kept_login(vault))
+    assert bench.window.sign_in_intro.isHidden()  # looking at OneDrive, not signing in
     qtbot.waitUntil(lambda: bool(bench.logins), timeout=MS)
     login, joining = bench.logins[0]
     assert not joining and login.vault == vault.vault and login.user == ACCOUNT

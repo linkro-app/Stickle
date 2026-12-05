@@ -287,6 +287,12 @@ def test_alone_it_is_chosen_first(bench: Bench) -> None:
     )
     bench.press()
     assert window.pages.current() is window.sign_in_page
+    assert window.sign_in_intro.isVisibleTo(window)
+    assert window.sign_in_intro.text() == (
+        "Choose Sign in with your browser… and the Dropbox sign-in page opens in your browser."
+        " Sign in there and allow Stickle. Your password goes only to Dropbox; Stickle never"
+        " sees it."
+    )
 
 
 def test_without_stickle_registered_it_is_not_offered(
@@ -515,6 +521,7 @@ def test_a_build_without_stickle_registered_cannot_sign_in_again(
     )
     assert bench.window.pages.current() is bench.window.sign_in_page
     assert not bench.window.next_button.isEnabled()
+    assert bench.window.sign_in_intro.isHidden()  # not told to press what cannot be
 
 
 # Going on, as signed in
@@ -532,6 +539,7 @@ def test_dropbox_down_for_a_moment_is_tried_again_without_signing_in_anew(
         timeout=MS,
     )
     assert bench.window.next_button.text() == "&Try again"
+    assert bench.window.sign_in_intro.isHidden()
     opened = len(bench.opened)
     bench.box.answers.clear()  # Dropbox back
 
@@ -559,6 +567,7 @@ def test_signed_in_again_as_another_account_it_says_so_and_asks(
         " someone@example.com."
     )
     assert window.next_button.text() == "&Continue with this account"
+    assert window.sign_in_intro.isHidden()
     assert window.sign_in_again_button.text() == "Sign in &again…"
     assert window.pages.current() is window.sign_in_page
     assert [each for each in box.asked[asked:] if "list_folder" in each.path] == []

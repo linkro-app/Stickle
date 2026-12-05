@@ -940,9 +940,7 @@ def _onedrive_waiting(stage: Stage) -> QWidget:
     """The browser sent to sign in (not really: a scene opens nothing)."""
     window = _onedrive_sign_in(stage)
     window._sign_in_address = SIGN_IN_ADDRESS
-    for part in (window.sign_in_waiting, window.copy_line, window.copy_button):
-        part.show()
-    window._fit()
+    window._show_waiting(pasting=False)
     return window
 
 
@@ -1052,16 +1050,7 @@ def _dropbox_waiting(pasting: bool) -> Callable[[Stage], TurnOnSync]:
     def build(stage: Stage) -> TurnOnSync:
         window = _dropbox_sign_in(stage)
         window._sign_in_address = DROPBOX_SIGN_IN
-        for part in (
-            window.sign_in_waiting,
-            window.other_account_note,
-            window.copy_line,
-            window.copy_button,
-        ):
-            part.show()
-        for part in window._pasting_parts():
-            part.setVisible(pasting)
-        window._fit()
+        window._show_waiting(pasting)
         return window
 
     return build

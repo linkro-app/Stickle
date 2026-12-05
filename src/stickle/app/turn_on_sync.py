@@ -515,6 +515,7 @@ class TurnOnSync(QDialog):
     def _make_sign_in_page(self) -> QWidget:
         page, layout = _page()
         self.sign_in_heading = _heading(page)
+        self.sign_in_intro = _wrapped(page)  # what the button does, until it is pressed
         self.sign_in_waiting = _wrapped(page)
         self.other_account_note = _small(page)  # Dropbox: it signs in as the browser is
         self.copy_line = _wrapped(page)
@@ -541,6 +542,7 @@ class TurnOnSync(QDialog):
         for part in self._signing_parts():
             part.hide()  # until the browser is sent to sign in
         layout.addWidget(self.sign_in_heading)
+        layout.addWidget(self.sign_in_intro)
         layout.addWidget(self.sign_in_waiting)
         layout.addWidget(self.other_account_note)
         # Signed in again as another account than the one synced with: on, or again.
@@ -719,6 +721,13 @@ class TurnOnSync(QDialog):
         )
         self.own_folder_note.setText(self._own_folder_sentence())
         self.sign_in_heading.setText(cloud_name(self._kind if self._signs_in() else ONEDRIVE))
+        self.sign_in_intro.setText(
+            self.tr(
+                "Choose Sign in with your browser… and the %1 sign-in page opens in your"
+                " browser. Sign in there and allow Stickle. Your password goes only to %1;"
+                " Stickle never sees it."
+            ).replace("%1", self._blocker())
+        )
         self.sign_in_waiting.setText(
             self.tr(
                 "Sign in on the page that opened in your browser and allow Stickle. When"
@@ -803,6 +812,8 @@ class TurnOnSync(QDialog):
         self.last_line.setText(self._line())
         self.keys_line.setText(self._keys_told())
         self._update_buttons()
+        if self._intro_told():
+            self.next_button.setAccessibleDescription(self.sign_in_intro.text())
 
     @override
     def changeEvent(self, event: QEvent) -> None:
@@ -833,6 +844,8 @@ class TurnOnSync(QDialog):
         # What the page says, with the button that has the keyboard.
         if page is self.preview_page and self._preview is not None:
             self.next_button.setAccessibleDescription(self._look_told())
+        if self._intro_told():
+            self.next_button.setAccessibleDescription(self.sign_in_intro.text())
         self.back_button.setAccessibleDescription(
             self.confirm_text.text() if page is self.confirm_page else ""
         )
@@ -880,6 +893,32 @@ class TurnOnSync(QDialog):
         self.cancel_button.setText(self.tr("Close") if last else self.tr("Cancel"))
         # Cancelled meanwhile, the folder would be there all the same, half known.
         self.cancel_button.setEnabled(not self._making)
+        self._show_sign_in_intro()
+
+    def _show_sign_in_intro(self) -> None:
+        """What the sign-in button does, said until it is pressed: not while the
+        browser is out signing in or the cloud is looked at, nor when the button
+        does otherwise (go on as signed in, try again) or cannot be pressed (this
+        build not registered with the cloud)."""
+        shown = (
+            self._signing is None
+            and self._job is None
+            and self._other_account is None
+            and not self._try_again
+            and self._app() is not None
+        )
+        if shown == self.sign_in_intro.isHidden():
+            self.sign_in_intro.setVisible(shown)
+            self._fit()
+
+    def _intro_told(self) -> bool:
+        """The sign-in page in sight, saying what its button does, and nothing else
+        said: the screen reader told it with the button that has the keyboard."""
+        return (
+            self.pages.current() is self.sign_in_page
+            and not self.sign_in_intro.isHidden()
+            and self.message.isHidden()
+        )
 
     def _next_text(self) -> str:
         page = self.pages.current()
@@ -1033,7 +1072,16 @@ class TurnOnSync(QDialog):
             return
         self._signing, self._sign_in_address = signing, address
         self._signing_job = Job(signing.wait, lambda outcome: self._signed_in(signing, outcome))
-        pasting = signing.pasting
+        self._show_waiting(signing.pasting)
+        # Not opened, the address is there to copy.
+        QDesktopServices.openUrl(QUrl.fromEncoded(QByteArray(address.encode("ascii"))))
+        if signing.pasting:
+            self.code.setFocus()
+
+    def _show_waiting(self, pasting: bool) -> None:
+        """The sign-in page as the browser is out signing in: what to do there, and
+        the address to copy; pasting: the code the cloud shows, to paste."""
+        self.sign_in_intro.hide()
         for part in (self.sign_in_waiting, self.copy_line, self.copy_button):
             part.show()
         self.other_account_note.setVisible(self._kind == DROPBOX)
@@ -1041,10 +1089,6 @@ class TurnOnSync(QDialog):
             part.setVisible(pasting)
         self._show_code_button()
         self._fit()
-        # Not opened, the address is there to copy.
-        QDesktopServices.openUrl(QUrl.fromEncoded(QByteArray(address.encode("ascii"))))
-        if pasting:
-            self.code.setFocus()
 
     def _show_code_button(self) -> None:
         self.code_button.setEnabled(bool(self.code.text().strip()) and self._entering is None)
@@ -1100,6 +1144,7 @@ class TurnOnSync(QDialog):
             part.hide()
         self.code.setEnabled(True)
         self.code.clear()  # good once, but not left about
+        self._show_sign_in_intro()
 
     def _signed_in(self, signing: SignIn, outcome: object) -> None:
         if signing is not self._signing:  # let go of meanwhile
