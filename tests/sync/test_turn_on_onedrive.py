@@ -261,8 +261,8 @@ def test_without_stickle_registered_only_webdav_is_offered(
 # Signing in
 
 BEFORE_SIGNING_IN = (
-    "Choose Sign in with your browser… and the Microsoft sign-in page opens in your browser."
-    " Sign in there and allow Stickle. Your password goes only to Microsoft; Stickle never"
+    "Choose Sign in with your browser… and the OneDrive sign-in page opens in your browser."
+    " Sign in there and allow Stickle. Your password goes only to OneDrive; Stickle never"
     " sees it."
 )
 

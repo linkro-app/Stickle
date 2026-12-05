@@ -720,13 +720,14 @@ class TurnOnSync(QDialog):
             self.tr("&WebDAV — your own server, such as Nextcloud or a Synology NAS")
         )
         self.own_folder_note.setText(self._own_folder_sentence())
-        self.sign_in_heading.setText(cloud_name(self._kind if self._signs_in() else ONEDRIVE))
+        signing_in_to = cloud_name(self._kind if self._signs_in() else ONEDRIVE)
+        self.sign_in_heading.setText(signing_in_to)
         self.sign_in_intro.setText(
             self.tr(
                 "Choose Sign in with your browser… and the %1 sign-in page opens in your"
                 " browser. Sign in there and allow Stickle. Your password goes only to %1;"
                 " Stickle never sees it."
-            ).replace("%1", self._blocker())
+            ).replace("%1", signing_in_to)  # as the heading says, whoever runs the page
         )
         self.sign_in_waiting.setText(
             self.tr(
