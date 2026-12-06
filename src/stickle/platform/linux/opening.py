@@ -19,6 +19,12 @@ which gets the ID through the environment. Asked again from inside its
 handler, QDesktopServices opens in its own way instead of calling the handler
 once more.
 
+Brought forward, the program still went under Stickle's windows kept above the
+others (one called up from the tray, say, and the dialogs it opened), and
+taken out of the top only once the keyboard had gone to it, they were put back
+over it (GNOME): they are taken out of the top first, by what the application
+hands over to be done before anything is opened.
+
 In a sandbox (Flatpak, Snap) nothing changes.
 """
 
@@ -113,8 +119,15 @@ def _parent_window() -> str:
 
 
 class _Opener(QObject):
+    def __init__(self, before: Callable[[], None]) -> None:
+        super().__init__()
+        self._before = before
+
     @Slot(QUrl)
     def open(self, url: QUrl) -> None:
+        # Stickle's windows kept above the others first, ahead of the launch
+        # (the window manager weighs the ID's time against what came before).
+        self._before()
         startup_id = x11.startup_id()
         if startup_id is not None and portal_opens(url, startup_id, _parent_window()):
             return
@@ -130,15 +143,18 @@ def wanted(platform: str, env: Mapping[str, str]) -> bool:
     return platform == "xcb" and not env.get("FLATPAK_ID") and not env.get("SNAP")
 
 
-def bring_forward_what_is_opened(platform: str, env: Mapping[str, str]) -> bool:
+def bring_forward_what_is_opened(
+    platform: str, env: Mapping[str, str], before: Callable[[], None]
+) -> bool:
     """From now on, what Stickle opens is opened through the handler, if it is of
-    use here (platform: Qt's, env: Stickle's environment); whether it is. To be
-    let go of before the application ends (let_go)."""
+    use here (platform: Qt's, env: Stickle's environment); whether it is. before:
+    done each time before anything is opened, Stickle's windows taken out of the
+    top. To be let go of before the application ends (let_go)."""
     if _opener:
         return True
     if not wanted(platform, env):
         return False
-    _opener.append(_Opener())
+    _opener.append(_Opener(before))
     for scheme in SCHEMES:
         # The slot by its name as text: its stubs say bytes, which PySide turns down.
         QDesktopServices.setUrlHandler(scheme, _opener[0], "open")  # pyright: ignore[reportArgumentType]

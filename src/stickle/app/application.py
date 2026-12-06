@@ -1272,10 +1272,12 @@ def run(
     app.setWindowIcon(make_icon())
     app.setQuitOnLastWindowClosed(False)
     if sys.platform == "linux":
-        # A browser already running comes forward with the page Stickle opens.
+        # A browser already running comes forward with the page Stickle opens,
+        # over the windows called up as well.
+        from stickle.app.in_use import going_elsewhere
         from stickle.platform.linux.opening import bring_forward_what_is_opened
 
-        bring_forward_what_is_opened(app.platformName(), os.environ)
+        bring_forward_what_is_opened(app.platformName(), os.environ, going_elsewhere)
     # Qt and Python are loaded now; read again below once the notes are up, for
     # what was loaded after (a second read is served from memory).
     read_appimage_files()

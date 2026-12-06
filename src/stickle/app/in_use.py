@@ -4,14 +4,16 @@ Opened by a second start or from the tray, a window may not be handed the
 keyboard by the window manager, and pinned notes stay above every ordinary
 window: kept above them until the user moves on from it, it is at least seen.
 The windows it opens (its dialogs, the system's file chooser) are kept above it
-by the system, so it stays above while the keyboard is in any of them.
+by the system, so it stays above while the keyboard is in any of them. Where
+Stickle itself takes the user to another program, it is let go of before that
+program comes forward (going_elsewhere).
 """
 
 import time
 import weakref
 from typing import cast, override
 
-from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -138,9 +140,28 @@ class OnTopWhileInUse(QObject):
         called_up = _called_up.get(self._window, 0.0)
         if not self._entered and time.monotonic() - called_up < SETTLING_S:
             return
-        self._entered = False
-        set_stays_on_top(self._window, False)
-        self._keep()  # left for the window it belongs to, which is still above
+        self.let_go()
         owner = self._window.parentWidget()
         if owner is None or not stays_on_top(owner.window()):
             below_the_window_in_front(self._window)
+
+    def let_go(self) -> None:
+        """Out of the top now, as when the user has moved on from it."""
+        self._entered = False
+        set_stays_on_top(self._window, False)
+        self._keep()  # left for the window it belongs to, which is still above
+
+
+def going_elsewhere() -> None:
+    """Stickle is taking the user to another program (a page opened in the
+    browser, say): every window called up is let go of now, ahead of it, and
+    pinned notes are left as they are. Under X11 a window above the others
+    stayed over the program brought forward; let go of only once the keyboard
+    had gone there, it was put back over that program, the keyboard with it
+    (GNOME)."""
+    for widget in QApplication.topLevelWidgets():
+        watcher = widget.findChild(
+            OnTopWhileInUse, options=Qt.FindChildOption.FindDirectChildrenOnly
+        )
+        if watcher is not None and stays_on_top(widget):
+            watcher.let_go()

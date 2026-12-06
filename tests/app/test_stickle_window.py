@@ -311,6 +311,36 @@ def test_a_called_up_window_the_keyboard_never_reached_is_left_for_another_app(
     assert not stays_on_top(window)
 
 
+def test_taken_to_another_program_the_called_up_windows_are_let_go_of_first(
+    qtbot: QtBot, app: App
+) -> None:
+    # Under X11 the browser Stickle brought forward with a sign-in page came up
+    # under them; let go of once the keyboard had gone there, they were put
+    # back over it, the keyboard with them (GNOME).
+    pinned = QWidget()  # as a pinned note: above the others, not called up
+    qtbot.addWidget(pinned)
+    set_stays_on_top(pinned, True)
+    pinned.show()
+    app.window.open()
+    qtbot.waitUntil(lambda: QApplication.activeWindow() is app.window)
+    app.window.settings_button.click()
+    settings = app.window.settings
+    move_to(qtbot, settings)
+    assert stays_on_top(app.window) and stays_on_top(settings)
+
+    in_use.going_elsewhere()
+
+    assert not stays_on_top(app.window)
+    assert not stays_on_top(settings)
+    assert stays_on_top(pinned)
+
+    # Called up again, it waits for the keyboard anew, as after moving on.
+    in_use.call_up(settings)
+    move_to(qtbot, open_note(app, "다른 메모"))
+    assert stays_on_top(settings)
+    settings.close()
+
+
 def test_from_the_tray_about_stays_above_pinned_notes_until_left(qtbot: QtBot, app: App) -> None:
     note = open_note(app, "핀 메모")
     app.tray.about_action.trigger()
