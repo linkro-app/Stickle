@@ -258,9 +258,12 @@ def test_on_a_metered_connection_it_says_how_it_goes_after_when(
     line = Line()
     line.status.set_metered(every)
     assert line.changes == 1
-    assert line.status.text() == f"Synced with WebDAV · {at_two_past_five()} · {said}"
+    # A line of its own: appended to the line of how sync stands, it ran on too long.
+    assert line.status.text() == f"Synced with WebDAV · {at_two_past_five()}"
+    assert line.status.metered_text() == said
     line.status.set_metered(None)
     assert line.status.text() == f"Synced with WebDAV · {at_two_past_five()}"
+    assert line.status.metered_text() == ""
 
 
 def test_only_asked_for_what_waits_to_go_up_waits_for_that(qtbot: QtBot) -> None:
@@ -268,7 +271,21 @@ def test_only_asked_for_what_waits_to_go_up_waits_for_that(qtbot: QtBot) -> None
     line.status.set_metered(ONLY_ASKED)
     line.to_put = 3
     text = line.ended(Outcome(wait=15.0, failures=1))
-    assert text == "3 note(s) to upload · Metered connection: only when you choose Sync now"
+    assert text == "3 note(s) to upload"  # not "trying again shortly": no round does
+    assert line.status.metered_text() == "Metered connection: only when you choose Sync now"
+
+
+def test_while_something_else_is_told_first_it_does_not_say_it_is_metered(
+    qtbot: QtBot,
+) -> None:
+    line = Line()
+    line.status.set_metered(60 * 60.0)
+    line.ended(Outcome(wait=15.0, failures=1, offline=True))
+    assert line.status.metered_text() == ""
+    line.ended(Outcome(Stopped.SIGN_IN))
+    assert line.status.metered_text() == ""
+    line.ended()
+    assert line.status.metered_text() == "Metered connection: every hour"
 
 
 def test_before_anything_is_known_it_says_it_is_metered(qtbot: QtBot) -> None:
@@ -276,4 +293,5 @@ def test_before_anything_is_known_it_says_it_is_metered(qtbot: QtBot) -> None:
     line.synced = None
     line.ended()
     line.status.set_metered(60 * 60.0)
-    assert line.status.text() == "Metered connection: every hour"
+    assert line.status.text() == ""
+    assert line.status.metered_text() == "Metered connection: every hour"

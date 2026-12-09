@@ -304,10 +304,18 @@ class SyncStatus(QObject):
             return words.moving(self._moving[0], self._kind, *self._moving[1:])
         if self._offline:
             return words.offline(self._waiting)
-        metered = "" if self._metered is None else words.metered(self._metered)
         if self._waiting:
             if self._metered == ONLY_ASKED:  # no round tries again by itself
-                return f"{words.to_put(self._waiting)} · {metered}"
+                return words.to_put(self._waiting)
             return words.trying_again(self._waiting)
-        synced = "" if self._synced is None else words.synced(self._kind, self._synced)
-        return " · ".join(part for part in (synced, metered) if part)
+        return "" if self._synced is None else words.synced(self._kind, self._synced)
+
+    def metered_text(self) -> str:
+        """On a metered connection, what was chosen for one: a line of its own,
+        below text's (appended to it, the line ran on too long). Empty off one,
+        and while text tells of something else first."""
+        if self._metered is None or self._stopped is not None or self._full:
+            return ""
+        if self._moving is not None or self._offline:
+            return ""
+        return self._words.metered(self._metered)

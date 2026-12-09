@@ -487,6 +487,9 @@ def test_it_shows_how_often_and_sets_it_at_once(
 
 # On a metered connection
 
+NOT_METERED_NOW = "This computer isn't on a metered connection now, so it syncs as usual."
+METERED_NOW = "This computer is on a metered connection now, so it syncs as chosen here."
+
 
 def test_what_to_do_on_a_metered_connection_is_shown_and_set_at_once(
     bed: Bed, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
@@ -511,15 +514,18 @@ def test_what_to_do_on_a_metered_connection_is_shown_and_set_at_once(
     assert told == []  # not on a metered connection
     metered.shared().tell(True)
     assert told == [60 * 60.0]
-    assert panel.status.text().endswith(" · Metered connection: every hour")
+    # Said once, below the choice: not at the end of the line of how sync stands.
+    assert "Metered" not in panel.status.text()
+    assert panel.metered_note.text().splitlines()[0] == METERED_NOW
     index = panel.metered_box.findData(METERED_ASKED)
     panel.metered_box.setCurrentIndex(index)
     panel.metered_box.activated.emit(index)
     assert told == [60 * 60.0, ONLY_ASKED]
-    assert panel.status.text().endswith(" · Metered connection: only when you choose Sync now")
+    assert "Metered" not in panel.status.text()
     metered.shared().tell(False)
     assert told == [60 * 60.0, ONLY_ASKED, None]
-    assert "Metered" not in panel.status.text()
+    assert panel.metered_note.text().splitlines()[0] == NOT_METERED_NOW
+    assert panel.metered_box.accessibleDescription() == panel.metered_note.text()
 
 
 def test_where_the_system_does_not_tell_it_says_so(bed: Bed, qtbot: QtBot) -> None:
@@ -530,7 +536,11 @@ def test_where_the_system_does_not_tell_it_says_so(bed: Bed, qtbot: QtBot) -> No
         "This computer doesn't say whether its connection is metered, so this has no effect here."
     )
     metered.shared().tell(False)
-    assert panel.metered_note.text().startswith("A metered connection is one you pay for")
+    assert panel.metered_note.text().splitlines() == [
+        NOT_METERED_NOW,
+        "A metered connection is one you pay for by the amount, as a phone's often is."
+        " Notes you change here still go up at once, unless you choose the last.",
+    ]
     assert panel.metered_box.accessibleDescription() == panel.metered_note.text()
 
 

@@ -4355,6 +4355,14 @@ Your notes as they are now are backed up first, so you can come back to them the
         <translation>이 PC는 데이터 요금제 연결인지 알려 주지 않아 여기서는 이 설정이 쓰이지 않습니다.</translation>
     </message>
     <message>
+        <source>This computer is on a metered connection now, so it syncs as chosen here.</source>
+        <translation>지금 데이터 요금제 연결이라 이 설정대로 동기화합니다.</translation>
+    </message>
+    <message>
+        <source>This computer isn&apos;t on a metered connection now, so it syncs as usual.</source>
+        <translation>지금은 데이터 요금제 연결이 아니어서 평소대로 동기화합니다.</translation>
+    </message>
+    <message>
         <source>A metered connection is one you pay for by the amount, as a phone&apos;s often is. Notes you change here still go up at once, unless you choose the last.</source>
         <translation>데이터 요금제 연결은 휴대폰 테더링처럼 쓴 만큼 요금을 내는 연결입니다. 이 PC에서 고친 메모는 그래도 바로 올라갑니다. 마지막 것을 고르면 올리기도 누를 때까지 기다립니다.</translation>
     </message>

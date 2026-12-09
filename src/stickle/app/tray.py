@@ -90,6 +90,7 @@ class SyncShown:
     sign: SyncSign
     halted: bool = False  # there is something for the user to do
     update_carries_on: bool = False
+    metered: str = ""  # on a metered connection: what was chosen for one, below line
 
 
 class Tray(QSystemTrayIcon):
@@ -360,8 +361,10 @@ class Tray(QSystemTrayIcon):
             )
         else:
             tooltip = "Stickle"
-        if self._sync is not None and self._sync.line:
-            tooltip = f"{tooltip}\n{self._sync.line}"
+        if self._sync is not None:
+            for line in (self._sync.line, self._sync.metered):
+                if line:
+                    tooltip = f"{tooltip}\n{line}"
         if tooltip != self.toolTip():
             self.setToolTip(tooltip)
 

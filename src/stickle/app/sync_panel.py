@@ -534,10 +534,21 @@ class SyncPanel(QWidget):
                 " no effect here."
             )
         else:
-            note = self.tr(
+            # Whether it counts now first: Sync now just above it is not to be
+            # read as the way it goes while the connection is not metered.
+            if syncing.metered:
+                now = self.tr(
+                    "This computer is on a metered connection now, so it syncs as chosen here."
+                )
+            else:
+                now = self.tr(
+                    "This computer isn't on a metered connection now, so it syncs as usual."
+                )
+            about = self.tr(
                 "A metered connection is one you pay for by the amount, as a phone's often"
                 " is. Notes you change here still go up at once, unless you choose the last."
             )
+            note = f"{now}\n{about}"
         self.metered_note.setText(note)
         self.metered_box.setAccessibleDescription(note)
 

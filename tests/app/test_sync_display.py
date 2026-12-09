@@ -361,6 +361,20 @@ def test_turned_on_it_all_says_how_sync_stands(seen: Seen) -> None:
     assert "Synced with WebDAV" in seen.window.sync_line.link.text()
 
 
+def test_on_a_metered_connection_what_was_chosen_is_a_line_of_its_own(seen: Seen) -> None:
+    seen.follow()
+    seen.sync.status.set_metered(60 * 60.0)
+    tooltip = seen.tray.toolTip().split("\n")
+    assert tooltip[0] == "Stickle" and tooltip[1].startswith("Synced with WebDAV · ")
+    assert tooltip[2:] == ["Metered connection: every hour"]
+    link = seen.window.sync_line.link
+    assert "<br>Metered connection: every hour</a>" in link.text()
+    assert link.accessibleDescription() == f"{tooltip[1]}\nMetered connection: every hour"
+    seen.sync.status.set_metered(None)
+    assert seen.tray.toolTip() == "\n".join(tooltip[:2])
+    assert "Metered" not in link.text()
+
+
 def test_with_no_answer_the_corner_fades(seen: Seen) -> None:
     seen.follow()
     seen.ended(Outcome(wait=15.0, failures=1, offline=True))

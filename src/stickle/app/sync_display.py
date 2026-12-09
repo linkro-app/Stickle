@@ -203,7 +203,7 @@ class SyncLine(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._line = ""
+        self._lines: list[str] = []
         self.dot = QLabel(self)
         self.dot.setPixmap(halted_pixmap(DOT_SIZE, self.devicePixelRatioF()))
         self.dot.hide()
@@ -220,10 +220,11 @@ class SyncLine(QWidget):
         self.hide()
         self.retranslate()
 
-    def show_status(self, line: str, halted: bool) -> None:
-        """line: empty for none. halted: the dot before it."""
-        self._line = line
-        self.setVisible(bool(line))
+    def show_status(self, line: str, halted: bool, metered: str = "") -> None:
+        """line: empty for none. halted: the dot before it. metered: on a metered
+        connection, what was chosen for one, on a line of its own below."""
+        self._lines = [part for part in (line, metered) if part]
+        self.setVisible(bool(self._lines))
         self.dot.setVisible(halted)
         self._write()
 
@@ -233,8 +234,9 @@ class SyncLine(QWidget):
     def _write(self) -> None:
         colour = self.palette().windowText().color().name()
         style = f"color:{colour}; text-decoration:none"
-        self.link.setText(f'<a href="connections" style="{style}">{html.escape(self._line)}</a>')
-        self.link.setAccessibleDescription(self._line)
+        shown = "<br>".join(html.escape(line) for line in self._lines)
+        self.link.setText(f'<a href="connections" style="{style}">{shown}</a>')
+        self.link.setAccessibleDescription("\n".join(self._lines))
 
     def retranslate(self) -> None:
         opens = self.tr("Open the connection settings")
@@ -721,5 +723,6 @@ class SyncDisplay(QObject):
             sign = SyncSign.OFFLINE
         else:
             sign = SyncSign.ON
-        self._tray.set_sync(SyncShown(line, sign, status.halted, status.update_carries_on))
-        self._window.sync_line.show_status(line, status.halted)
+        metered = status.metered_text()
+        self._tray.set_sync(SyncShown(line, sign, status.halted, status.update_carries_on, metered))
+        self._window.sync_line.show_status(line, status.halted, metered)

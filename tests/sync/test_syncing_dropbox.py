@@ -211,13 +211,13 @@ def test_on_a_metered_connection_it_lets_the_long_poll_go_until_it_is_not(pc: Pc
     assert until(lambda: not pc.watching())
     assert pc.every == EVERY  # set for every connection: the hour goes over it
     assert pc.syncing.runner._schedule._metered == HOUR  # pyright: ignore[reportPrivateUsage]
-    assert "Metered connection: every hour" in pc.syncing.status.text()
+    assert pc.syncing.status.metered_text() == "Metered connection: every hour"
     pc.round()  # one asked for meanwhile: no watching after it either
     assert not pc.watching()
     with pc.qtbot.waitSignal(pc.syncing.round_shown, timeout=ROUND_MS):
         metered.shared().tell(False)  # a round at once
     assert until(pc.watching)
-    assert "Metered connection" not in pc.syncing.status.text()
+    assert pc.syncing.status.metered_text() == ""
 
 
 def test_on_a_metered_connection_as_usual_it_goes_on_watching(pc: Pc) -> None:
@@ -227,7 +227,7 @@ def test_on_a_metered_connection_as_usual_it_goes_on_watching(pc: Pc) -> None:
     with pc.qtbot.assertNotEmitted(pc.syncing.round_shown, wait=500):
         pass
     assert pc.watching()
-    assert "Metered connection" not in pc.syncing.status.text()
+    assert pc.syncing.status.metered_text() == ""
 
 
 def test_woken_from_sleep_it_waits_anew_and_a_round_looks(pc: Pc, box: DropboxState) -> None:
