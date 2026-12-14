@@ -3901,6 +3901,13 @@ Your notes as they are now are backed up first, so you can come back to them the
     </message>
 </context>
 <context>
+    <name>StartOverLine</name>
+    <message>
+        <source>If none of your computers syncs with this Stickle folder, delete it in %1 and turn on sync again. Stickle will start over with this computer&apos;s notes.</source>
+        <translation>이 Stickle 폴더로 동기화하는 PC가 하나도 없으면, %1에서 이 폴더를 지운 뒤 동기화를 다시 켜세요. 이 PC의 메모로 새로 시작합니다.</translation>
+    </message>
+</context>
+<context>
     <name>StickleWindow</name>
     <message>
         <source>New note</source>

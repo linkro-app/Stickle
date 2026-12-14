@@ -870,6 +870,38 @@ def test_what_does_not_open_it_is_said_and_can_be_tried_again(
         assert bench.logins == []
 
 
+def test_what_opens_nothing_says_how_to_start_the_folder_over(bench: Bench, share: Path) -> None:
+    # A folder left from a try, or whose keys were all lost, could not be gone
+    # past from this page: nothing said that deleting it starts it over.
+    with webdav(share, PASSWORD) as server:
+        folder_there(server)
+        bench.connect(on_server(server))
+        bench.page(bench.window.present_page)
+        bench.idle()
+        start_over = bench.window.start_over
+        assert not start_over.isVisibleTo(bench.window)
+
+        bench.window.way_in.setText(recovery.generate())
+        bench.press()
+        bench.idle()
+
+        assert start_over.isVisibleTo(bench.window)
+        assert "delete it in WebDAV" in start_over.sentence.text()
+        assert f"https://stickle.linkro.co/{site_language()}/guide/sync" in start_over.link.text()
+        bench.window.way_in.setText("abc")
+        bench.press()
+        bench.idle()
+        assert "as written" in bench.said()
+        assert not start_over.isVisibleTo(bench.window)  # nothing was opened with it
+
+        bench.window.way_in.setText(recovery.generate())
+        bench.press()
+        bench.idle()
+        assert start_over.isVisibleTo(bench.window)
+        bench.window.by_password.click()  # tried another way
+        assert not start_over.isVisibleTo(bench.window)
+
+
 def test_a_folder_of_a_newer_format_is_said(bench: Bench, share: Path) -> None:
     folder = share / "share" / "Stickle"
     folder.mkdir()

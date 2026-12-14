@@ -141,6 +141,23 @@ def shown_fingerprint(certificate: bytes) -> str:
     return "\n".join(":".join(line) for line in lines)
 
 
+class StartOverLine(SyncGuideLine):
+    """The way past a Stickle folder no computer syncs with any more (its keys
+    all lost, or left from a try): deleting it in the cloud named, to start over."""
+
+    cloud = ""
+
+    @override
+    def retranslate(self) -> None:
+        super().retranslate()
+        self.sentence.setText(
+            self.tr(
+                "If none of your computers syncs with this Stickle folder, delete it in %1"
+                " and turn on sync again. Stickle will start over with this computer's notes."
+            ).replace("%1", self.cloud)
+        )
+
+
 def _wrapped(parent: QWidget) -> QLabel:
     label = QLabel(parent)
     label.setWordWrap(True)
@@ -400,6 +417,11 @@ class TurnOnSync(QDialog):
 
         self.message = _wrapped(self)
         self.message.hide()
+        # After the message that what was typed opens nothing: a folder no
+        # computer syncs with any more (its keys all lost, left from a try) is
+        # gone past only by starting it over, which nothing here said.
+        self.start_over = StartOverLine(self)
+        self.start_over.hide()
         self.back_button = QPushButton(self)
         self.cloud_only_button = QPushButton(self)  # beside the next step, as the other choice
         self.next_button = QPushButton(self)
@@ -423,6 +445,7 @@ class TurnOnSync(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.pages, 1)
         layout.addWidget(self.message)
+        layout.addWidget(self.start_over)
         layout.addLayout(buttons)
         self.setMinimumWidth(WIDTH)
         self.resize(WIDTH, self.height())
@@ -963,6 +986,7 @@ class TurnOnSync(QDialog):
     def _clear_message(self) -> None:
         self.message.clear()
         self.message.hide()
+        self.start_over.hide()  # it goes with what it follows
         self.next_button.setAccessibleDescription("")
 
     def _say(self, text: str) -> None:
@@ -1377,6 +1401,9 @@ class TurnOnSync(QDialog):
                     self.way_in,
                 )
             case NoWayInError():
+                self.start_over.cloud = cloud_name(self._kind)
+                self.start_over.retranslate()
+                self.start_over.show()
                 self._fail(self._opens_nothing(), self.way_in)
             case _:
                 self._fail(self._unreachable())
