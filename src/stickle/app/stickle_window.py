@@ -59,6 +59,7 @@ from stickle.app.master_password import MasterPasswords
 from stickle.app.new_version import new_version_page
 from stickle.app.note_list import TRASH, NoteList
 from stickle.app.notes import SECRET_NOTES, NoteManager, clipboard_text
+from stickle.app.placement import place_clear_of
 from stickle.app.protection_changes import Change, ProtectionChanges
 from stickle.app.recovery_key_dialog import RecoveryKeys
 from stickle.app.settings_window import SettingsWindow
@@ -583,8 +584,9 @@ class StickleWindow(QWidget):
         super().changeEvent(event)
 
     def open_settings(self, page: QWidget | None = None) -> None:
-        """The settings, on the page last shown unless told which."""
-        self.settings.present(page)
+        """The settings, on the page last shown unless told which (beside this
+        window, if they would hide it whole)."""
+        self.settings.present(page, clear_of=self)
 
     def open_connections(self) -> None:
         self.open_settings(self.settings.connections_page)
@@ -827,6 +829,9 @@ class StickleWindow(QWidget):
         # asked for by another program (a second start): kept above the others
         # until the user moves on from it, it is at least seen.
         set_stays_on_top(self, True)
+        # Over the settings already open, both in the middle of the screen, it
+        # hid them whole, as if they had closed: beside them instead.
+        place_clear_of(self, self.settings)
         self.showNormal()
         if notice:
             grow_to_fit(self)  # shown again at the size it had before the notice

@@ -27,10 +27,13 @@ from stickle.app.application import connect_stickle_window, open_at_start
 from stickle.app.i18n import Translations
 from stickle.app.note_window import NoteWindow
 from stickle.app.notes import NoteManager
+from stickle.app.placement import rect
 from stickle.app.settings_window import SettingsWindow
 from stickle.app.stickle_window import ElidedButton, StickleWindow
 from stickle.app.tray import Tray
 from stickle.app.window_flags import set_stays_on_top, stays_on_top
+from stickle.core.apart import hides
+from stickle.core.layout import Rect
 from stickle.data.notes import NoteRepository
 from stickle.data.schema import open_store
 from stickle.platform.autostart import Autostart, Places
@@ -516,6 +519,88 @@ def test_the_tray_menu_opens_it_too(app: App) -> None:
     app.tray.open_window_action.trigger()
 
     assert app.window.isVisible()
+
+
+def frame(window: QWidget) -> Rect:
+    return rect(window.frameGeometry())
+
+
+def inside(window: Rect, area: Rect) -> bool:
+    return (
+        area.x <= window.x
+        and window.right <= area.right
+        and area.y <= window.y
+        and window.bottom <= area.bottom
+    )
+
+
+def over(window: QWidget, other: QWidget) -> None:
+    """window, not shown yet, put where it would come up over all of other."""
+    behind = frame(other)
+    window.resize(behind.width + 40, behind.height + 40)
+    window.move(behind.x - 10, behind.y - 10)
+
+
+def test_opened_over_the_settings_it_does_not_hide_them_whole(qtbot: QtBot, app: App) -> None:
+    # Both came up in the middle of the screen: the settings, opened from a
+    # notification or the tray, went entirely behind it, as if they had closed.
+    app.tray.settings_action.trigger()
+    settings = app.window.settings
+    qtbot.waitExposed(settings)
+    settings.move(100, 60)
+    over(app.window, settings)
+
+    app.tray.open_window_action.trigger()
+    qtbot.waitExposed(app.window)
+
+    assert settings.isVisible()
+    assert not hides(frame(app.window), frame(settings))
+    assert inside(frame(app.window), rect(settings.screen().availableGeometry()))
+    settings.close()
+
+
+def test_settings_opened_over_it_do_not_hide_it_whole(qtbot: QtBot, app: App) -> None:
+    # The settings are the smaller, unless it was made smaller still.
+    app.window.open()
+    qtbot.waitExposed(app.window)
+    app.window.move(150, 80)
+    over(app.window.settings, app.window)
+
+    app.window.settings_button.click()
+    qtbot.waitExposed(app.window.settings)
+
+    assert app.window.isVisible()
+    assert not hides(frame(app.window.settings), frame(app.window))
+    app.window.settings.close()
+
+
+def test_coming_up_where_the_settings_are_seen_it_stays_there(qtbot: QtBot, app: App) -> None:
+    app.tray.settings_action.trigger()
+    settings = app.window.settings
+    qtbot.waitExposed(settings)
+    settings.move(100, 60)
+    app.window.move(frame(settings).x + 120, frame(settings).y)  # their left part seen
+    put = app.window.pos()
+
+    app.tray.open_window_action.trigger()
+    qtbot.waitExposed(app.window)
+
+    assert app.window.pos() == put
+    settings.close()
+
+
+def test_already_shown_it_is_brought_forward_where_it_is(qtbot: QtBot, app: App) -> None:
+    app.window.open()
+    qtbot.waitExposed(app.window)
+    app.tray.settings_action.trigger()
+    qtbot.waitExposed(app.window.settings)
+    app.window.move(app.window.settings.frameGeometry().topLeft())  # over them, by the user
+    put = app.window.pos()
+
+    app.tray.open_window_action.trigger()
+
+    assert app.window.pos() == put
+    app.window.settings.close()
 
 
 def move_to(qtbot: QtBot, window: QWidget | None) -> None:

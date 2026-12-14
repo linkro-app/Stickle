@@ -47,6 +47,7 @@ from stickle.app.master_password import (
 )
 from stickle.app.notes import NoteManager
 from stickle.app.palette import SWATCH_SIZE, own_color_name, swatch_icon
+from stickle.app.placement import place_clear_of
 from stickle.app.recovery_key_dialog import RecoveryKeyDialog, RecoveryKeys
 from stickle.app.secret_dialogs import NewSecretPasswordDialog, OpenSecretDialog
 from stickle.app.shortcut_rows import ShortcutRows
@@ -676,12 +677,15 @@ class SettingsWindow(QDialog):
                 )
             )
 
-    def present(self, page: QWidget | None = None) -> None:
+    def present(self, page: QWidget | None = None, clear_of: QWidget | None = None) -> None:
         """Shown, or brought forward if it already is, on the page last shown
-        unless told which; above pinned notes until the user moves on from it."""
+        unless told which; above pinned notes until the user moves on from it.
+        Not hiding clear_of whole, if that is shown (it comes up beside it)."""
         if page is not None and self.tabs.isTabVisible(self.tabs.indexOf(page)):
             self.tabs.setCurrentWidget(page)
         self.refresh()
+        if clear_of is not None:
+            place_clear_of(self, clear_of)  # sized for the page it shows
         call_up(self)
         self.show()
         self.raise_()
