@@ -8,7 +8,7 @@ from typing import cast
 
 import apsw
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtGui import QHideEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -32,7 +32,7 @@ from stickle.app.settings_window import SettingsWindow
 from stickle.app.stickle_window import ElidedButton, StickleWindow
 from stickle.app.tray import Tray
 from stickle.app.window_flags import set_stays_on_top, stays_on_top
-from stickle.core.apart import hides
+from stickle.core.apart import TITLE, hides
 from stickle.core.layout import Rect
 from stickle.data.notes import NoteRepository
 from stickle.data.schema import open_store
@@ -601,6 +601,53 @@ def test_already_shown_it_is_brought_forward_where_it_is(qtbot: QtBot, app: App)
 
     assert app.window.pos() == put
     app.window.settings.close()
+
+
+def test_closed_it_is_taken_to_come_back_where_it_was(qtbot: QtBot, app: App) -> None:
+    # Not where a window shown the first time comes up: in the middle of the
+    # screen, it would have hidden the settings whole and been moved for nothing.
+    app.window.open()
+    qtbot.waitExposed(app.window)
+    app.window.resize(760, 700)
+    app.tray.settings_action.trigger()
+    settings = app.window.settings
+    qtbot.waitExposed(settings)
+    # In the middle of the 800 x 800 screen, it would hide all of them, and could
+    # be lowered to show their title bar.
+    settings.move(100, 40)
+    app.window.windowHandle().setFramePosition(QPoint(0, 80))  # as a drag by the user
+    qtbot.waitUntil(lambda: frame(app.window).y == 80)  # their top seen
+    assert not app.window.testAttribute(Qt.WidgetAttribute.WA_Moved)  # nothing said to Qt
+    put = app.window.geometry()
+    app.window.close()
+
+    app.tray.open_window_action.trigger()
+    qtbot.waitExposed(app.window)
+
+    assert app.window.geometry() == put
+    settings.close()
+
+
+def test_with_their_frame_not_known_its_inside_is_put_by_theirs(
+    qtbot: QtBot, app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An X11 window manager may not tell Qt the frame it adds: the settings seem
+    # to have none. Asked to put a frame's corner somewhere, it would add its
+    # frame below that, a title bar lower than theirs.
+    app.tray.settings_action.trigger()
+    settings = app.window.settings
+    qtbot.waitExposed(settings)
+    settings.move(100, 60)
+    monkeypatch.setattr(settings, "frameGeometry", settings.geometry)
+    over(app.window, settings)
+
+    app.tray.open_window_action.trigger()
+    qtbot.waitExposed(app.window)
+
+    # Beside or slid (level with theirs), or lowered by a title bar's height.
+    assert app.window.geometry().y() - settings.geometry().y() in (0, TITLE)
+    assert not hides(rect(app.window.geometry()), rect(settings.geometry()))
+    settings.close()
 
 
 def move_to(qtbot: QtBot, window: QWidget | None) -> None:

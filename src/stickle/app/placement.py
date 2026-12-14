@@ -1,8 +1,10 @@
 """The connected monitors as stickle.core.layout sees them, and noticing when they
 change; and where one of Stickle's windows comes up beside another."""
 
-from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QGuiApplication, QScreen
+from typing import cast
+
+from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication, QScreen, QWindow
 from PySide6.QtWidgets import QWidget
 
 from stickle.core.apart import clear_of
@@ -52,28 +54,37 @@ def place_clear_of(window: QWidget, other: QWidget) -> None:
     if not can_place_windows():
         return
     inner, outer = other.geometry(), other.frameGeometry()
-    if window.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
-        front = rect(window.frameGeometry())  # where it was last shown
+    # The same kind of window, so the same frame: other's, as far as Qt knows it.
+    # On X11 it may know none, the window manager not having said: both are then
+    # taken as their insides, and those put level.
+    left, top = inner.left() - outer.left(), inner.top() - outer.top()
+    right, bottom = outer.right() - inner.right(), outer.bottom() - inner.bottom()
+    # Its QWindow is made as it is first shown (typed as always there, it is not).
+    if cast("QWindow | None", window.windowHandle()) is not None:
+        # Shown before: closed, it let go of its native window but not of where
+        # it was, and comes back there, wherever the system or the user put it.
+        size = window.size()
+        corner = window.geometry().topLeft() - QPoint(left, top)
     else:
         if not window.testAttribute(Qt.WidgetAttribute.WA_Resized):
             window.adjustSize()  # as showing it the first time would
         # No smaller than its layout lets it be, once that takes hold as it is shown.
         size = window.size().expandedTo(window.minimumSizeHint())
-        # Its frame is not known before it is shown: other's, the same kind of window.
-        left, top = inner.left() - outer.left(), inner.top() - outer.top()
-        right, bottom = outer.right() - inner.right(), outer.bottom() - inner.bottom()
-        width, height = size.width() + left + right, size.height() + top + bottom
         if window.testAttribute(Qt.WidgetAttribute.WA_Moved):
-            front = Rect(window.x(), window.y(), width, height)  # where its frame goes
+            corner = window.pos()  # where its frame goes
         else:
             # Shown the first time, Qt centres it on its monitor's work area.
             client = QRect(0, 0, size.width(), size.height())
             client.moveCenter(window.screen().availableGeometry().center())
-            front = Rect(client.x() - left, client.y() - top, width, height)
+            corner = client.topLeft() - QPoint(left, top)
+    width, height = size.width() + left + right, size.height() + top + bottom
+    front = Rect(corner.x(), corner.y(), width, height)
     area = rect(other.screen().availableGeometry())
     placed = clear_of(front, rect(outer), area)
     if placed != front:
-        window.move(placed.x, placed.y)  # a window's position is its frame's
+        # By its inside: given its frame's corner, an X11 window manager puts
+        # there the frame it adds, which Qt may not have known of.
+        window.setGeometry(placed.x + left, placed.y + top, size.width(), size.height())
 
 
 class MonitorWatch(QObject):
