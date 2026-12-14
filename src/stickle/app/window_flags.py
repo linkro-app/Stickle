@@ -2,7 +2,7 @@
 
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
@@ -15,8 +15,21 @@ def set_stays_on_top(widget: QWidget, on_top: bool) -> None:
     """Keep a window above others, or not, without it blinking."""
     if on_top == stays_on_top(widget):
         return
-    if not widget.testAttribute(Qt.WidgetAttribute.WA_WState_Created):  # never shown yet
+    if not widget.testAttribute(Qt.WidgetAttribute.WA_WState_Created):  # not on screen
+        inside = widget.geometry()
+        # Where its inside goes, known apart from its frame's corner: it was on
+        # screen, or placed by its inside, and not moved by its frame since.
+        by_inside = (
+            widget.testAttribute(Qt.WidgetAttribute.WA_Moved) and widget.pos() != inside.topLeft()
+        )
+        resized = widget.testAttribute(Qt.WidgetAttribute.WA_Resized)
         widget.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on_top)
+        if by_inside:
+            # Qt puts it back by the corner of its frame, a frame measured in
+            # whole pixels of the screen: scaled to 125%, a window closed and
+            # opened again came back a pixel lower each time.
+            widget.setGeometry(QRect(inside.topLeft(), widget.size()))
+            widget.setAttribute(Qt.WidgetAttribute.WA_Resized, resized)
         return
     # Changed on the window as it is: setWindowFlag would destroy and recreate
     # it, which hides it for a moment.
