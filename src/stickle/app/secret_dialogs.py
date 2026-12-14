@@ -952,7 +952,7 @@ class SecretTitleDialog(_PasswordWindow):
         self.note.setWordWrap(True)
         self.layout_parts.addWidget(self.note)
         # Made secret now: what Stickle cannot reach keeps the text as it is.
-        self.copies = QLabel()
+        self.copies = QLabel(self)  # with no parent, shown it would be a window of its own
         self.copies.setWordWrap(True)
         self.copies.setVisible(making)
         self.layout_parts.addWidget(self.copies)

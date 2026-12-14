@@ -151,9 +151,11 @@ class FirstRunDialog(QDialog):
         self.heading.setFont(font)
         self.heading.setWordWrap(True)
 
-        # Page one: welcome and choices.
-        self.language_label = QLabel()
-        self.language_box = QComboBox()
+        # Page one: welcome and choices. Parts made visible before they are in a
+        # layout are made inside the window: with no parent, showing one shows it
+        # as a window of its own, for a moment, until the layout takes it.
+        self.language_label = QLabel(self)
+        self.language_box = QComboBox(self)
         self.language_label.setBuddy(self.language_box)
         for code, native_name in LANGUAGES:
             self.language_box.addItem(native_name, code)
@@ -177,13 +179,13 @@ class FirstRunDialog(QDialog):
         self.usage = QButtonGroup(self)
         self.usage.addButton(self.this_device)
         self.usage.addButton(self.several_devices)
-        self.start_at_login = QCheckBox()
+        self.start_at_login = QCheckBox(self)
         # Left for the user to choose where the login entry may get Stickle blocked.
         self.start_at_login.setChecked(not login_may_be_blocked)
         self.start_at_login.setVisible(offer_start_at_login)
         self.login_note = LoginNote(self)
         self.login_note.setVisible(offer_start_at_login and login_may_be_blocked)
-        self.app_list = QCheckBox()
+        self.app_list = QCheckBox(self)
         self.app_list.setChecked(True)
         self.app_list.setVisible(offer_app_list)
         welcome = QWidget()
@@ -208,9 +210,9 @@ class FirstRunDialog(QDialog):
         self.sync_note = QLabel()
         self.sync_note.setWordWrap(True)
         self.sync_note.hide()
-        self.master_note = QLabel()
+        self.master_note = QLabel(self)
         self.master_note.setWordWrap(True)
-        self.master_button = QPushButton()
+        self.master_button = QPushButton(self)
         self.master_button.setAutoDefault(False)
         self.master_button.clicked.connect(self.set_master_password)
         for part in (self.master_note, self.master_button):

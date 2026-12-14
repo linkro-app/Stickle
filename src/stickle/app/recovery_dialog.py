@@ -103,25 +103,20 @@ class RecoveryDialog(QDialog):
         self.explanation = QLabel()
         self.explanation.setWordWrap(True)
         self.notes = QListWidget()
-        self.notes.setVisible(bool(problem.diff))
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.hide()
 
         self.retry_button = QPushButton()
         self.retry_button.clicked.connect(self._retry)
-        self.retry_button.setVisible(problem.kind not in NO_RETRY)
         self.export_button = QPushButton()
         self.export_button.clicked.connect(self._export_notes)
-        self.export_button.setVisible(export is not None)
         # When the key is lost and a recovery key was made, it is the way back in.
         self.recover_button = QPushButton()
         self.recover_button.clicked.connect(self._recover)
-        self.recover_button.setVisible(can_recover and problem.kind in RECOVERABLE)
         # Beside it, the master password, where one was set.
         self.master_button = QPushButton()
         self.master_button.clicked.connect(self._use_master)
-        self.master_button.setVisible(can_use_master and problem.kind in RECOVERABLE)
         # Helpers for a problem report, kept small below the real choices.
         self.report_label = QLabel()
         self.copy_button = QPushButton()
@@ -155,6 +150,14 @@ class RecoveryDialog(QDialog):
         layout.addLayout(buttons)
         layout.addSpacing(8)
         layout.addLayout(report)
+        # Shown or not once in the window: shown before, with no parent yet, a part
+        # comes up as a window of its own for a moment. (Not made with the window
+        # as parent: Tab would then go through them in the order they were made.)
+        self.notes.setVisible(bool(problem.diff))
+        self.retry_button.setVisible(problem.kind not in NO_RETRY)
+        self.export_button.setVisible(export is not None)
+        self.recover_button.setVisible(can_recover and problem.kind in RECOVERABLE)
+        self.master_button.setVisible(can_use_master and problem.kind in RECOVERABLE)
         self.setMinimumWidth(560)
         self.retranslate()
         default = self.retry_button if self.retry_button.isVisibleTo(self) else self.quit_button

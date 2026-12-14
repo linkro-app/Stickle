@@ -442,7 +442,7 @@ class RecoveryKeyDialog(QDialog):
         self._keep = keep
         self._previous = previous
         # Why it is shown now, when Stickle offers it rather than the user asking.
-        self.reason = QLabel(reason)
+        self.reason = QLabel(reason, self)  # with no parent, shown it would be a window of its own
         self.reason.setWordWrap(True)
         self.reason.setVisible(bool(reason))
         self.panel = RecoveryKeyPanel(recovery_key, self)
