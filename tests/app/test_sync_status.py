@@ -156,7 +156,9 @@ def test_how_far_is_told_at_most_twice_a_second(qtbot: QtBot) -> None:
         line.status.moved(PUTTING, done, 1000)
     assert line.changes == 1
     assert line.status.text().startswith("Uploading to WebDAV · 59 of")  # the line is up to date
-    qtbot.wait(520)
+    # Past half a second for sure: a wait's timer may end up to 5% early (Qt's
+    # coarse timers), and 520 ms once ended before 500 had gone by.
+    qtbot.wait(600)
     line.status.moved(PUTTING, 60, 1000)
     assert line.changes == 2
 
