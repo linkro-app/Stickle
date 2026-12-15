@@ -158,6 +158,16 @@ class StartOverLine(SyncGuideLine):
         )
 
 
+def _depth(widget: QWidget) -> int:
+    """How many widgets it is inside of."""
+    depth = 0
+    parent = widget.parentWidget()
+    while parent is not None:
+        depth += 1
+        parent = parent.parentWidget()
+    return depth
+
+
 def _wrapped(parent: QWidget) -> QLabel:
     label = QLabel(parent)
     label.setWordWrap(True)
@@ -883,6 +893,19 @@ class TurnOnSync(QDialog):
         layout = self.layout()
         if layout is None:
             return
+        # What changed on the page reaches the layouts around it one at a time,
+        # by events still to come: the window was made as tall as the page had
+        # been (a line gone left empty room). They are brought up to date now,
+        # from the innermost out.
+        page = self.pages.current()
+        for widget in (
+            *sorted(page.findChildren(QWidget), key=_depth, reverse=True),
+            page,
+            self.pages,
+        ):
+            inner = widget.layout()
+            if inner is not None:
+                inner.activate()
         layout.invalidate()
         layout.activate()
         narrowest = max(WIDTH, layout.totalMinimumSize().width())

@@ -415,6 +415,21 @@ def test_https_has_no_warning(bench: Bench) -> None:
     assert not bench.window.address_note.isVisible()
 
 
+def test_a_note_gone_from_the_page_takes_its_room_with_it(bench: Bench) -> None:
+    # The window was fitted before what changed on its page had reached the
+    # layouts around it: it stayed as tall as with the note, empty below.
+    bench.to_server_page()
+    window = bench.window
+    plain = window.height()
+    window.address.setText("http://192.168.0.10:5005/dav")
+    noted = window.height()
+    assert noted > plain
+    window.address.setText("https://192.168.0.10:5006/dav")
+    assert window.height() == plain
+    window.address.setText("http://192.168.0.10:5005/dav")
+    assert window.height() == noted
+
+
 def test_http_away_from_home_cannot_connect(bench: Bench) -> None:
     bench.to_server_page()
     bench.fill("http://nas.example.com/dav")
