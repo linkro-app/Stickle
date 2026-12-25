@@ -91,6 +91,32 @@ def news(version: str) -> str | None:
             "Reminders ring while Stickle is running. [Everything Stickle does](%1)",
         )
         return text.replace("%1", site_page("guide"))
+    if release_line(version) == "0.7":
+        text = QCoreApplication.translate(
+            "WhatsNew",
+            "# What's new in Stickle 0.7\n"
+            "- **Sync (a preview)**: the same notes on your computers, through your own "
+            "OneDrive (personal account), Dropbox or WebDAV server. 'Turn on sync…' under "
+            "Settings, Connections starts it. Notes are encrypted on this computer before "
+            "they are sent, and Stickle has no server of its own\n"
+            "- On your other computers, choose 'Turn on sync…' under Settings, Connections "
+            "too, and enter your recovery key or spare password once. Notes already on a "
+            "computer can be merged with the cloud's\n"
+            "- **Nothing is lost** when two computers change the same note before it syncs, "
+            "as while one of them is offline: the note keeps the text changed last, and a "
+            "conflict copy beside it keeps the other ('Use this text' or 'Keep both')\n"
+            "- **Earlier versions**: when you change a note, the text it had before stays on "
+            "this computer for 30 days. 'Earlier versions…' in the note's menu shows them, "
+            "and 'Restore this version' puts one back\n"
+            "- **Note places for each number of monitors**: notes remember where they were "
+            "with one monitor and with two, so a laptop on a desk and on the go each keep "
+            "its own layout\n"
+            "- **On a metered connection**, Stickle can sync less often (Settings, "
+            "Connections)\n"
+            "\n"
+            "[How to turn on sync](%2) · [Everything Stickle does](%1)",
+        )
+        return text.replace("%1", site_page("guide")).replace("%2", site_page("guide/sync"))
     return None
 
 

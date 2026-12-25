@@ -50,6 +50,14 @@ NEWS = {  # by release line
             "ddde00e607f70cc92b388527ebd01566ab470496b63c6cfd87f07c52d35200b6",
         }
     ),
+    "0.7": frozenset(
+        {
+            "5a997b2da3923db9093e38084947928d0b93a5b642c3b27448c7a21cf03df301",
+            "8ffe6e13748b29e2207e78c6971c848f62344f3b9d22a9b7a53f788b21230a36",
+            "94ec0bf5616ecb0512dd1a286d6fdc71abbe01f033018bc5a84b26b6dba50048",
+            "cea53988dd68e01e77e5716003a45c6ea713adf750f9bfae37483d8e3303e012",
+        }
+    ),
 }
 
 

@@ -5376,6 +5376,26 @@ Reminders ring while Stickle is running. [Everything Stickle does](%1)</source>
 
 알림은 Stickle이 켜져 있을 때 울립니다. [모든 기능 안내](%1)</translation>
     </message>
+    <message>
+        <source># What&apos;s new in Stickle 0.7
+- **Sync (a preview)**: the same notes on your computers, through your own OneDrive (personal account), Dropbox or WebDAV server. &apos;Turn on sync…&apos; under Settings, Connections starts it. Notes are encrypted on this computer before they are sent, and Stickle has no server of its own
+- On your other computers, choose &apos;Turn on sync…&apos; under Settings, Connections too, and enter your recovery key or spare password once. Notes already on a computer can be merged with the cloud&apos;s
+- **Nothing is lost** when two computers change the same note before it syncs, as while one of them is offline: the note keeps the text changed last, and a conflict copy beside it keeps the other (&apos;Use this text&apos; or &apos;Keep both&apos;)
+- **Earlier versions**: when you change a note, the text it had before stays on this computer for 30 days. &apos;Earlier versions…&apos; in the note&apos;s menu shows them, and &apos;Restore this version&apos; puts one back
+- **Note places for each number of monitors**: notes remember where they were with one monitor and with two, so a laptop on a desk and on the go each keep its own layout
+- **On a metered connection**, Stickle can sync less often (Settings, Connections)
+
+[How to turn on sync](%2) · [Everything Stickle does](%1)</source>
+        <translation># Stickle 0.7에서 바뀐 점
+- **동기화(시험 기능)**: 내 OneDrive(개인 계정)·Dropbox·WebDAV 서버로 여러 PC에서 같은 메모를 씁니다. 설정 &apos;연결&apos;의 &apos;동기화 켜기…&apos;에서 켭니다. 메모는 이 PC에서 암호화하여 전송되고, Stickle에는 따로 서버가 없습니다
+- 다른 PC에서도 설정 &apos;연결&apos;의 &apos;동기화 켜기…&apos;를 누르고 복구 키나 예비 암호를 한 번 넣습니다. 그 PC에 있던 메모는 클라우드 메모와 합칠 수 있습니다
+- **고친 것을 잃지 않습니다**: 한 PC가 오프라인이던 동안처럼, 동기화되기 전에 두 PC에서 같은 메모를 고치면 메모에는 나중에 고친 글이, 옆의 충돌 사본에는 다른 글이 남습니다(&apos;이 글로 바꾸기&apos;·&apos;둘 다 두기&apos;)
+- **이전 버전**: 메모를 고치면 고치기 전의 글이 이 PC에 30일 동안 남습니다. 메모 메뉴의 &apos;이전 버전…&apos;에서 예전 글을 보고 &apos;이 버전으로 되돌리기&apos;로 되돌립니다
+- **모니터 수마다 메모 위치 기억**: 모니터 하나일 때와 둘일 때 메모가 있던 자리를 따로 기억해, 노트북을 책상에 연결할 때와 들고 다닐 때의 배치가 저마다 남습니다
+- **데이터 요금제 연결**에서는 동기화를 덜 자주 하게 할 수 있습니다(설정 &apos;연결&apos;)
+
+[동기화 켜는 법](%2) · [모든 기능 안내](%1)</translation>
+    </message>
 </context>
 <context>
     <name>_PasswordWindow</name>
