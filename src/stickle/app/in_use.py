@@ -21,6 +21,8 @@ from stickle.app import file_dialogs
 from stickle.app.window_flags import (
     below_the_window_in_front,
     keep_stays_on_top,
+    keep_up_with_owner,
+    kept_up_by_owner,
     set_stays_on_top,
     stays_on_top,
 )
@@ -111,6 +113,10 @@ class OnTopWhileInUse(QObject):
         belongs to out of the top along with it (a window shown from Stickle
         Manager sent it below the pinned notes): that one is put back, and its
         windows with it."""
+        if kept_up_by_owner(self._window):
+            # Not taken out at all, so its owner stays where it is.
+            keep_up_with_owner(self._window)
+            return
         keep_stays_on_top(self._window)
         owner = self._window.parentWidget()
         if owner is not None and stays_on_top(owner.window()):

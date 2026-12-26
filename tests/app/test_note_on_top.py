@@ -14,7 +14,9 @@ from PySide6.QtGui import QColor, QGuiApplication, QPixmap, QWindow
 from PySide6.QtWidgets import QDialog, QMessageBox
 from pytestqt.qtbot import QtBot
 
+from stickle.app import window_flags
 from stickle.app.i18n import Translations
+from stickle.app.in_use import OnTopWhileInUse
 from stickle.app.note_window import ICON_SCALES, ICON_SIZE, NoteWindow, make_pin_icon
 from stickle.app.notes import NoteManager
 from stickle.app.tray import Tray
@@ -268,17 +270,76 @@ def test_a_dialog_over_a_note_belongs_to_it(qtbot: QtBot, manager: NoteManager) 
         assert dialog.windowHandle().transientParent() == window.windowHandle()
 
 
-def test_a_dialog_over_a_pinned_note_stays_above_others_on_windows(
-    qtbot: QtBot, manager: NoteManager
+def topmost_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, bool]]:
+    """Windows: what is asked of the topmost band, as if the windows were real."""
+    if sys.platform != "win32":
+        pytest.skip("the topmost band is Windows'")
+    from stickle.platform.windows import topmost
+
+    calls: list[tuple[int, bool]] = []
+
+    def record(window: int, on_top: bool) -> bool:
+        calls.append((window, on_top))
+        return True
+
+    def record_on_top(window: int) -> bool:
+        return record(window, True)
+
+    monkeypatch.setattr(window_flags, "_native_windows", lambda: True)
+    monkeypatch.setattr(topmost, "set_topmost", record)
+    monkeypatch.setattr(topmost, "put_on_top", record_on_top)
+    return calls
+
+
+@pytest.mark.parametrize("watched", [False, True], ids=["as a reminder", "as Earlier versions"])
+def test_a_dialog_over_a_pinned_note_goes_into_the_top_on_windows(
+    qtbot: QtBot, manager: NoteManager, monkeypatch: pytest.MonkeyPatch, watched: bool
 ) -> None:
     # As Windows itself kept a window owned by a topmost one while Qt gave dialogs
     # their owner as they were made; owned later, Windows leaves it below the band.
-    pinned, unpinned = stored_note(manager), stored_note(manager)
-    unpinned.title_bar.pin_button.click()
-    over_pinned, over_unpinned = QDialog(pinned), QDialog(unpinned)
-    for dialog in (over_pinned, over_unpinned):
-        shown_over(qtbot, dialog)
+    # Nothing is taken out of the band on the way: that takes the note out too.
+    calls = topmost_calls(monkeypatch)
+    pinned = stored_note(manager)
+    pinned.show()
+    dialog = QDialog(pinned)
+    if watched:
+        OnTopWhileInUse(dialog)
+    calls.clear()
 
-    assert stays_on_top(over_pinned) == (sys.platform == "win32")
-    assert not stays_on_top(over_unpinned)
-    assert over_unpinned.windowHandle().transientParent() == unpinned.windowHandle()
+    shown_over(qtbot, dialog)
+
+    assert (int(dialog.winId()), True) in calls
+    assert all(on_top for _window, on_top in calls)
+    assert not stays_on_top(dialog)  # see the next test
+
+
+def test_closing_a_window_used_over_a_pinned_note_leaves_the_note_on_top(
+    qtbot: QtBot, manager: NoteManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Windows takes a window's owner out of the topmost band along with it: the
+    # Earlier versions window, taken out as it closed, took its pinned note out.
+    calls = topmost_calls(monkeypatch)
+    pinned = stored_note(manager)
+    pinned.show()
+    dialog = QDialog(pinned)
+    OnTopWhileInUse(dialog)
+    shown_over(qtbot, dialog)
+    calls.clear()
+
+    dialog.close()
+    qtbot.wait(20)
+
+    assert all(on_top for _window, on_top in calls)
+
+
+def test_a_dialog_over_an_unpinned_note_is_left_as_it_is(
+    qtbot: QtBot, manager: NoteManager
+) -> None:
+    unpinned = stored_note(manager)
+    unpinned.title_bar.pin_button.click()
+    dialog = QDialog(unpinned)
+
+    shown_over(qtbot, dialog)
+
+    assert not stays_on_top(dialog)
+    assert dialog.windowHandle().transientParent() == unpinned.windowHandle()

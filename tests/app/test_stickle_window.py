@@ -236,22 +236,26 @@ def test_from_the_stickle_window_both_stay_above_pinned_notes_while_in_the_setti
     assert not stays_on_top(app.window.settings)
 
 
-def test_shown_from_it_its_windows_put_it_back_on_top(
+def test_shown_from_it_its_windows_leave_it_on_top(
     qtbot: QtBot, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Telling Windows the settings were not on top took the Stickle window, which
     # they then belonged to, out of the top too: both went below the pinned notes.
-    # Now a window of their own, the same goes for its other windows.
+    # Now a window of their own, the same goes for its other windows: they go
+    # above the others with it, and nothing is taken out of the top on the way.
     kept: list[QWidget] = []
+    with_it: list[QWidget] = []
     monkeypatch.setattr(in_use, "keep_stays_on_top", kept.append)
+    monkeypatch.setattr(in_use, "keep_up_with_owner", with_it.append)
     app.window.open()
     qtbot.waitUntil(lambda: QApplication.activeWindow() is app.window)
     kept.clear()
 
     app.window.about_button.click()
-    qtbot.waitUntil(lambda: app.window.about in kept)
+    qtbot.waitUntil(lambda: app.window.about in with_it)
 
-    assert kept[kept.index(app.window.about) + 1 :] == [app.window]
+    assert app.window.about not in kept
+    assert not stays_on_top(app.window.about)
     assert stays_on_top(app.window)
 
 

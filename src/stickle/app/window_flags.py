@@ -104,7 +104,8 @@ def keep_with_owner(window: QWidget) -> None:
     as notes are outside X11. On Windows it also stays above others while its
     owner does: Windows keeps a window made with a topmost owner in the topmost
     band, but not one given its owner later, and a note's dialogs showed below
-    the pinned notes."""
+    the pinned notes. Not by its own on-top flag (see keep_up_with_owner): a
+    pinned note left the band as its Earlier versions window closed."""
     if window.windowType() not in _OWNED_KINDS:
         return
     if window.findChild(_Owned, options=Qt.FindChildOption.FindDirectChildrenOnly) is None:
@@ -139,7 +140,29 @@ def _belong(window: QWidget) -> None:
     owner_handle = cast("QWindow | None", owner.windowHandle())
     if owner_handle is not None and cast("QWindow | None", handle.transientParent()) is None:
         handle.setTransientParent(owner_handle)
-    if sys.platform == "win32" and stays_on_top(owner) and not stays_on_top(window):
-        set_stays_on_top(window, True)
+    if sys.platform == "win32" and kept_up_by_owner(window):
         # Once shown: Qt shows it with the flags it last applied itself.
-        QTimer.singleShot(0, window, lambda: keep_stays_on_top(window))
+        QTimer.singleShot(0, window, lambda: keep_up_with_owner(window))
+
+
+def kept_up_by_owner(window: QWidget) -> bool:
+    """Whether a window not above others by itself is there with the window it
+    belongs to."""
+    parent = window.parentWidget()
+    return parent is not None and stays_on_top(parent.window()) and not stays_on_top(window)
+
+
+def keep_up_with_owner(window: QWidget) -> None:
+    """Windows: a window kept up by its owner (see kept_up_by_owner), put in the
+    topmost band by its place in the stacking order alone, above its owner. Its
+    own flag stays off: taking an owned window out of the band takes its owner
+    out too. Putting the owner in again instead left the owner above it."""
+    if (
+        sys.platform == "win32"
+        and _native_windows()
+        and window.testAttribute(Qt.WidgetAttribute.WA_WState_Created)
+        and kept_up_by_owner(window)
+    ):
+        from stickle.platform.windows.topmost import put_on_top
+
+        put_on_top(int(window.winId()))

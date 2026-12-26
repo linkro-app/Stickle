@@ -12,6 +12,7 @@ from ctypes import wintypes
 
 assert sys.platform == "win32"  # also tells the type checker the rest is Windows only
 
+HWND_TOP = 0
 HWND_TOPMOST = -1
 HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
@@ -36,6 +37,16 @@ def set_topmost(window: int, on_top: bool) -> bool:
     after = HWND_TOPMOST if on_top else HWND_NOTOPMOST
     flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
     return bool(_set_window_pos(window, after, 0, 0, 0, 0, flags))
+
+
+def put_on_top(window: int) -> bool:
+    """A window into the topmost band and to the top of it; False if Windows
+    refused. Put into the band alone, a window given its owner after it was made
+    went right below that owner."""
+    flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+    return bool(_set_window_pos(window, HWND_TOPMOST, 0, 0, 0, 0, flags)) and bool(
+        _set_window_pos(window, HWND_TOP, 0, 0, 0, 0, flags)
+    )
 
 
 def put_below(window: int, other: int) -> bool:
