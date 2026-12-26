@@ -1,9 +1,10 @@
 """Changing whether a window stays above others, while it is on screen."""
 
 import sys
+from typing import cast, override
 
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QEvent, QObject, QRect, Qt, QTimer
+from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtWidgets import QWidget
 
 
@@ -90,3 +91,55 @@ def keep_stays_on_top(widget: QWidget) -> None:
         # Qt shows a window with the flags it last applied itself, which the
         # stacking-order change above leaves as they were.
         set_topmost(int(widget.winId()), stays_on_top(widget))
+
+
+# The windows a window opened over another is kept with: not menus, tooltips and
+# the like, which Qt places itself.
+_OWNED_KINDS = (Qt.WindowType.Window, Qt.WindowType.Dialog, Qt.WindowType.Sheet)
+
+
+def keep_with_owner(window: QWidget) -> None:
+    """A window opened over another (a dialog over a note) belongs to it each time
+    it is shown. Qt 6.12 no longer makes it so when the other is a tool window,
+    as notes are outside X11. On Windows it also stays above others while its
+    owner does: Windows keeps a window made with a topmost owner in the topmost
+    band, but not one given its owner later, and a note's dialogs showed below
+    the pinned notes."""
+    if window.windowType() not in _OWNED_KINDS:
+        return
+    if window.findChild(_Owned, options=Qt.FindChildOption.FindDirectChildrenOnly) is None:
+        _Owned(window)
+
+
+class _Owned(QObject):
+    """Watches a window kept with its owner (see keep_with_owner)."""
+
+    def __init__(self, window: QWidget) -> None:
+        super().__init__(window)
+        window.installEventFilter(self)
+
+    @override
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (
+            watched is self.parent()
+            and event.type() == QEvent.Type.Show
+            and not event.spontaneous()
+        ):
+            _belong(cast(QWidget, watched))
+        return False
+
+
+def _belong(window: QWidget) -> None:
+    parent = window.parentWidget()
+    # Each may be missing, whatever the type hints say: a window not made yet.
+    handle = cast("QWindow | None", window.windowHandle())
+    if parent is None or handle is None:
+        return
+    owner = parent.window()
+    owner_handle = cast("QWindow | None", owner.windowHandle())
+    if owner_handle is not None and cast("QWindow | None", handle.transientParent()) is None:
+        handle.setTransientParent(owner_handle)
+    if sys.platform == "win32" and stays_on_top(owner) and not stays_on_top(window):
+        set_stays_on_top(window, True)
+        # Once shown: Qt shows it with the flags it last applied itself.
+        QTimer.singleShot(0, window, lambda: keep_stays_on_top(window))

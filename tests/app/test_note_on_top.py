@@ -5,17 +5,20 @@ import secrets
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 import apsw
 import pytest
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QGuiApplication, QPixmap
+from PySide6.QtGui import QColor, QGuiApplication, QPixmap, QWindow
+from PySide6.QtWidgets import QDialog, QMessageBox
 from pytestqt.qtbot import QtBot
 
 from stickle.app.i18n import Translations
 from stickle.app.note_window import ICON_SCALES, ICON_SIZE, NoteWindow, make_pin_icon
 from stickle.app.notes import NoteManager
 from stickle.app.tray import Tray
+from stickle.app.window_flags import stays_on_top
 from stickle.data.notes import NoteRepository
 from stickle.data.schema import open_store
 
@@ -243,3 +246,39 @@ def test_bring_all_notes_to_front_raises_every_note(
 
     assert set(raised) == {first, second}
     assert tray.raise_action.text() == "&Bring all notes to front"
+
+
+def shown_over(qtbot: QtBot, dialog: QDialog) -> None:
+    qtbot.addWidget(dialog)  # closed after the test
+    dialog.show()
+    qtbot.waitUntil(lambda: cast("QWindow | None", dialog.windowHandle()) is not None)
+    qtbot.wait(20)  # what was queued for once it is shown
+
+
+def test_a_dialog_over_a_note_belongs_to_it(qtbot: QtBot, manager: NoteManager) -> None:
+    # Qt 6.12 no longer makes a tool window (a note, outside X11) the owner of a
+    # dialog opened over it: on Windows the note's dialogs then showed below the
+    # pinned notes.
+    window = stored_note(manager)
+    window.show()
+    question = QMessageBox(QMessageBox.Icon.Question, "Stickle", "?", parent=window)
+    for dialog in (QDialog(window), question):
+        shown_over(qtbot, dialog)
+
+        assert dialog.windowHandle().transientParent() == window.windowHandle()
+
+
+def test_a_dialog_over_a_pinned_note_stays_above_others_on_windows(
+    qtbot: QtBot, manager: NoteManager
+) -> None:
+    # As Windows itself kept a window owned by a topmost one while Qt gave dialogs
+    # their owner as they were made; owned later, Windows leaves it below the band.
+    pinned, unpinned = stored_note(manager), stored_note(manager)
+    unpinned.title_bar.pin_button.click()
+    over_pinned, over_unpinned = QDialog(pinned), QDialog(unpinned)
+    for dialog in (over_pinned, over_unpinned):
+        shown_over(qtbot, dialog)
+
+    assert stays_on_top(over_pinned) == (sys.platform == "win32")
+    assert not stays_on_top(over_unpinned)
+    assert over_unpinned.windowHandle().transientParent() == unpinned.windowHandle()

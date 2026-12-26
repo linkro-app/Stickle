@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import cast, override
 
 from PySide6.QtCore import (
+    QChildEvent,
     QCoreApplication,
     QEvent,
     QEventLoop,
@@ -80,7 +81,12 @@ from stickle.app.palette import color_name, own_color_name, qcolor, swatch_icon
 from stickle.app.reminder_bar import ReminderBar
 from stickle.app.shortcut_guide import KEYS as GUIDE_KEYS
 from stickle.app.titles import secret_name
-from stickle.app.window_flags import keep_stays_on_top, set_stays_on_top, stays_on_top
+from stickle.app.window_flags import (
+    keep_stays_on_top,
+    keep_with_owner,
+    set_stays_on_top,
+    stays_on_top,
+)
 from stickle.core.colors import DARK_TEXT, DEFAULT_COLOR, PALETTE, note_colors
 from stickle.core.editing import on_close_bracket, on_enter, on_tab
 from stickle.core.labels import Category, Mark
@@ -1576,6 +1582,14 @@ class NoteWindow(QWidget):
     def mark_placed(self) -> None:
         """Where the note is now has been remembered."""
         self._placed = self.geometry()
+
+    @override
+    def childEvent(self, event: QChildEvent) -> None:
+        super().childEvent(event)
+        child = event.child()
+        # A dialog or message over the note is the note's (see keep_with_owner).
+        if event.polished() and isinstance(child, QWidget) and child.isWindow():
+            keep_with_owner(child)
 
     @override
     def showEvent(self, event: QShowEvent) -> None:
