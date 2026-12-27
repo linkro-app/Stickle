@@ -16,12 +16,13 @@ from pytestqt.qtbot import QtBot
 
 from stickle.app import reminders as reminders_module
 from stickle.app.note_list import NoteList
-from stickle.app.note_window import NoteWindow
+from stickle.app.note_window import DEFAULT_SIZE, NoteWindow
 from stickle.app.notes import NoteManager
-from stickle.app.reminder_bar import TOMORROW_MORNING, ReminderBar
+from stickle.app.reminder_bar import EACH_ROW, ONE_ROW, TOMORROW_MORNING, TWO_ROWS, ReminderBar
 from stickle.app.reminder_dialog import ReminderDialog
 from stickle.app.reminders import ReminderKeeper
 from stickle.core.calendars import CalendarDate
+from stickle.core.layout import MIN_WIDTH
 from stickle.core.reminders import Rule, time_zone
 from stickle.crypto.secret_notes import seal_text
 from stickle.data.notes import NoteRepository
@@ -490,3 +491,146 @@ def test_the_dialogs_shortcut_letters_are_its_own(app: App) -> None:
     assert len(letters) == len(set(letters)), letters
     assert not {"o", "c"} & set(letters), letters
     dialog.deleteLater()
+
+
+# The strip fits the note as it is: its rows by the room it has, never wider.
+
+
+def settle() -> None:
+    for _ in range(3):  # its rows, then the note's layout for them
+        QCoreApplication.processEvents()
+
+
+def ringing_in(app: App, size: tuple[int, int]) -> NoteWindow:
+    window = app.note("Call the plumber")
+    window.resize(*size)
+    settle()
+    window.ring("6:24 AM", 10)
+    settle()
+    return window
+
+
+def rows_seen(bar: ReminderBar) -> int:
+    """How many rows its parts are on, as laid out: one starts below the last's bottom."""
+    parts = sorted(
+        (each.geometry() for each in (bar.time_label, bar.done_button, bar.again_button)),
+        key=lambda place: place.top(),
+    )
+    rows, bottom = 0, -1
+    for place in parts:
+        if place.top() > bottom:
+            rows += 1
+        bottom = max(bottom, place.bottom())
+    return rows
+
+
+@pytest.mark.parametrize("width", [MIN_WIDTH, 180, DEFAULT_SIZE[0], 400])
+def test_a_ringing_strip_never_widens_its_note(app: App, width: int) -> None:
+    # It once asked for a row as wide as its parts: a note of the default width
+    # in English widened over the one beside it and stayed so after Done.
+    size = (width, DEFAULT_SIZE[1])
+    window = ringing_in(app, size)
+    bar = window.reminder_bar
+
+    assert (window.width(), window.height()) == size
+    assert bar.geometry().right() < window.width()
+    for button in (bar.done_button, bar.again_button):
+        assert button.geometry().right() < bar.width()
+    window.stop_ringing()
+    settle()
+    assert (window.width(), window.height()) == size
+
+
+def test_its_rows_follow_the_room_it_has(app: App) -> None:
+    window = ringing_in(app, (600, DEFAULT_SIZE[1]))
+    bar = window.reminder_bar
+    one, two = bar.needed_width(ONE_ROW), bar.needed_width(TWO_ROWS)
+    assert bar.needed_width(EACH_ROW) < two < one
+
+    for width, rows in [(one, ONE_ROW), (one - 1, TWO_ROWS), (two, TWO_ROWS), (two - 1, EACH_ROW)]:
+        window.resize(width, DEFAULT_SIZE[1])
+        settle()
+        assert window.width() == width
+        assert (bar.rows, rows_seen(bar)) == (rows, rows), width
+        assert bar.done_button.text() == "Done"
+        assert bar.again_button.text() == "Remind me again"
+    # Two rows: the time above, the buttons side by side under it.
+    window.resize(two, DEFAULT_SIZE[1])
+    settle()
+    assert bar.time_label.geometry().bottom() < bar.done_button.geometry().top()
+    done, again = bar.done_button.geometry(), bar.again_button.geometry()
+    assert abs(done.center().y() - again.center().y()) <= 1  # one row, of buttons not as tall
+    assert done.left() == bar.time_label.geometry().left()
+    window.resize(one, DEFAULT_SIZE[1])  # wide again: one row again
+    settle()
+    assert bar.rows == ONE_ROW
+
+
+def test_at_its_narrowest_a_buttons_words_are_cut_short_but_said_in_full(app: App) -> None:
+    window = ringing_in(app, (MIN_WIDTH, DEFAULT_SIZE[1]))
+    bar = window.reminder_bar
+    assert bar.rows == EACH_ROW
+    again = bar.again_button
+    assert again.text().endswith("…")
+    assert again.text() != "Remind me again"
+    assert again.toolTip().startswith("Remind me again")
+    assert again.accessibleName().startswith("Remind me again")
+    assert bar.done_button.accessibleName() == "Done"
+    assert bar.done_button.geometry().bottom() < again.geometry().top()
+
+    window.resize(bar.needed_width(TWO_ROWS), DEFAULT_SIZE[1])
+    settle()
+    assert again.text() == "Remind me again"
+
+
+def test_on_rows_of_its_own_the_keyboard_goes_as_before(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = app.note("회의 준비")
+    window.resize(MIN_WIDTH, DEFAULT_SIZE[1])
+    answering(monkeypatch, lambda dialog: dialog.hour_button.click())
+    window.reminder_action.trigger()
+    app.at("2026-11-02T04:00:01.000Z")
+    settle()
+    bar = window.reminder_bar
+    assert bar.rows == EACH_ROW
+    assert bar.done_button.nextInFocusChain() is bar.again_button
+
+    QTest.keyClick(bar.done_button, Qt.Key.Key_Return)
+
+    assert not window.ringing
+    assert window.width() == MIN_WIDTH
+
+
+def test_a_short_note_made_taller_by_its_strip_is_given_its_size_back(app: App) -> None:
+    window = app.note("Call the plumber")
+    window.resize(MIN_WIDTH, 60)
+    settle()
+    size = (window.width(), window.height())  # as short as a note goes
+    window.ring("6:24 AM", 10)
+    settle()
+    bar = window.reminder_bar
+    assert bar.rows == EACH_ROW
+    # The strip first: all of it shows, the text keeps a line and scrolls.
+    assert bar.height() >= bar.sizeHint().height()
+    assert window.width() == MIN_WIDTH
+
+    window.stop_ringing()
+    settle()
+    assert (window.width(), window.height()) == size
+
+
+def test_a_size_given_while_it_rings_stays(app: App) -> None:
+    window = app.note("Call the plumber")
+    window.resize(MIN_WIDTH, 60)
+    settle()
+    window.ring("6:24 AM", 10)
+    settle()
+    window.start_keyboard("resize")
+    QTest.keyClick(window, Qt.Key.Key_Down)
+    QTest.keyClick(window, Qt.Key.Key_Return)
+    given = (window.width(), window.height())
+
+    window.stop_ringing()
+    settle()
+    assert (window.width(), window.height()) == given

@@ -1045,6 +1045,10 @@ class NoteWindow(QWidget):
         # While its reminder rings, under the title bar: made the first time it does
         # (see reminder_bar), as most notes never ring.
         self._reminder_bar: ReminderBar | None = None
+        # Its size as it began to ring, taken back once it stops if the strip made
+        # it taller (a short note has less room than the strip takes); None once
+        # the user resizes it meanwhile.
+        self._size_before_ringing: QSize | None = None
         # A conflict copy's band, made for one (see set_copy); an original's copies.
         self._conflict_bar: ConflictBar | None = None
         self.copy: CopyOf | None = None
@@ -1542,6 +1546,8 @@ class NoteWindow(QWidget):
             return
         self._keyboard = mode
         self._keyboard_from = self.geometry()
+        if mode == RESIZE:
+            self._size_before_ringing = None  # the size the user gives it stays
         # Every key comes here, not to the text, until Enter or Esc.
         self.grabKeyboard()
         self.title_bar.set_title(
@@ -1660,6 +1666,7 @@ class NoteWindow(QWidget):
 
     def _resize_started(self) -> None:
         self.resizing = True
+        self._size_before_ringing = None  # the size the user gives it stays
         self._watch_alt()
 
     def _watch_alt(self) -> None:
@@ -1740,7 +1747,10 @@ class NoteWindow(QWidget):
         """Its reminder for when rings: the strip at its top. The keyboard goes
         there once the note is used, unless its text is being typed now. reason:
         why that is not the day picked, said under the time."""
+        if not self.ringing and not self.collapsed:
+            self._size_before_ringing = self.size()
         self.reminder_bar.ring(when, snooze_minutes, reason)
+        self._band_first()
         if not (self.isActiveWindow() and self.editing):
             self.reminder_bar.done_button.setFocus()
         self.announce(" ".join(filter(None, [self.reminder_bar.accessibleName(), reason])))
@@ -1765,6 +1775,11 @@ class NoteWindow(QWidget):
         focus = QApplication.focusWidget()
         had_keyboard = focus is not None and bar.isAncestorOf(focus)
         bar.hide()
+        self._band_first()
+        size, self._size_before_ringing = self._size_before_ringing, None
+        if size is not None and not self.collapsed and size != self.size():
+            self._layout.activate()  # the strip's room given back before
+            self.resize(size)
         shown = self.stack.currentWidget()
         if had_keyboard and shown is not None:
             shown.setFocus()
@@ -1831,10 +1846,11 @@ class NoteWindow(QWidget):
         self._show_menu_state()
 
     def _band_first(self) -> None:
-        """While a conflict copy's band shows, it has all the room it takes before
-        the text does: the text keeps a line at least, and scrolls. (In a short
-        note, or with a taller font, the band's line was cut off — Ubuntu.)"""
-        if self.copy is None:
+        """While a conflict copy's band or a reminder's strip shows, it has all the
+        room it takes before the text does: the text keeps a line at least, and
+        scrolls. (In a short note, or with a taller font, the band's line was cut
+        off — Ubuntu.)"""
+        if self.copy is None and not self.ringing:
             self.stack.setMinimumHeight(0)  # as its parts ask again
             return
         line = self.view.fontMetrics().lineSpacing()
