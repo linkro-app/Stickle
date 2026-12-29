@@ -5,20 +5,20 @@
 [한국어](README.ko.md) · [Website](https://stickle.linkro.co) ·
 [Microsoft Store](https://apps.microsoft.com/detail/9MZ6BHN3JKFR)
 
-> **Status: preview.** The 0.6 preview is out: notes on one computer, for Windows and Linux,
-> now with reminders (on the lunar and other calendars too), secret notes behind a password of
-> their own, colours of your own, and notes that step aside for full-screen slide shows, videos
-> and games. Syncing between computers is not there yet — see [Try the preview](#try-the-preview).
+> **Status: preview.** The 0.7 preview is out, for Windows and Linux. Notes can now sync between
+> your computers through your own OneDrive (personal account), Dropbox or WebDAV server (a
+> preview feature), and a note you changed can go back to what it said before — see
+> [Try the preview](#try-the-preview).
 > To hear about new versions, click **Watch → Custom → Releases** at the top of this page.
 > A star tells us you are interested, but does not notify you.
 
 ## Why Stickle
 
-- **No account, no Stickle server.** Your notes sync through a folder you already sync for yourself —
-  Dropbox, OneDrive, Google Drive, iCloud Drive, Syncthing, Nextcloud and the like.
+- **No account, no Stickle server.** Stickle syncs your notes through storage of your own —
+  OneDrive, Dropbox or a WebDAV server such as a NAS — connecting to it directly.
   Your notes never pass through us, and we could not read them if we tried.
-- **Private by design.** Notes are encrypted on your computer, with optional end-to-end
-  encryption for sync. There is no analytics or telemetry of any kind. The only other
+- **Private by design.** Notes are encrypted on your computer, and only encrypted files go to
+  your cloud. There is no analytics or telemetry of any kind. Besides your cloud, the only
   connection the app makes is a daily update check that you can turn off.
 - **Works offline.** Every feature works without a network, and notes sync by themselves
   once you are back online.
@@ -46,9 +46,10 @@
 | 0.4 *(preview out)* | Category and mark icons, About Stickle and ways to support it, a faded tray icon while notes are hidden |
 | 0.5 *(preview out)* | Daily backups you can go back to, export of every note (Markdown and JSON), bringing notes over from Microsoft Sticky Notes and other sticky-note apps, pasting with formatting, notes that line up when resized too, a daily update check you can turn off, reporting a problem or idea from the app |
 | 0.6 *(preview out)* | Reminders, once or repeating or written in a line of a note, on the lunar and other calendars too; secret notes behind a password of their own; a Settings window, with a spare password beside the recovery key; colours of your own and random colours; notes that step aside for full-screen programs; bringing a Stickle export back in; the Stickle window renamed Stickle Manager |
-| On the way to 1.0 | Syncing through a folder you already sync, first as an option to try, followed by end-to-end encryption and locking out a lost computer |
+| 0.7 *(preview out)* | Sync between your computers through your own OneDrive, Dropbox or WebDAV server, as a preview feature: encrypted before it leaves your computer, conflict copies instead of lost changes, merging the notes a computer already has, secret notes and settings too; earlier versions to go back to; note places for each number of monitors; syncing less on a metered connection |
+| 0.8 | Changing the sync key, adding a computer by approving it from one you already have, and locking out a lost computer |
 | 1.0 | Sync between your computers, ready for everyday use; macOS; packages for Linux (Flathub, AppImage, deb) and macOS (Homebrew) |
-| Later | WebDAV and S3 storage, what-you-see-is-what-you-get editing, tags, shared notes and a browser extension, a read-only viewer for phones |
+| Later | S3 storage, what-you-see-is-what-you-get editing, tags, shared notes and a browser extension, a read-only viewer for phones |
 
 There are no dates, and plans and their order may change.
 
@@ -68,7 +69,7 @@ Previews are under [Releases](https://github.com/linkro-app/Stickle/releases), m
   may say it protected your PC: choose **More info → Run anyway**. When **Start Stickle
   when I log in** was on, Microsoft Defender sometimes blocked 0.3 as
   `Trojan:Win32/Bearfoos.A!ml`: its machine learning mistook an unsigned program that starts
-  itself at login for a trojan. 0.4 to 0.6 are not blocked by an up-to-date Defender, but
+  itself at login for a trojan. 0.4 to 0.7 are not blocked by an up-to-date Defender, but
   this can change from build to build, so until signed builds are out that option starts off
   on Windows (turn it on in **Settings → General**). If Defender blocks Stickle for you, please
   [open an issue](https://github.com/linkro-app/Stickle/issues/new) so we know.
@@ -81,49 +82,45 @@ Previews are under [Releases](https://github.com/linkro-app/Stickle/releases), m
   away from this computer: it opens your notes if the key stored on this computer is ever lost.
 - Downloads can be checked against `SHA256SUMS.txt` in the same release.
 
-New in 0.6:
+New in 0.7:
 
-- **Stickle Manager** is the new name of the window with the list of notes. Settings have a
-  window of their own: **Settings…** in Stickle Manager (`Ctrl+,`) and in the tray menu, with
-  General, Notes, Reminders, Protection, Shortcuts and Connections.
-- **Reminders**: `Ctrl+R` in a note (or **Reminder…** in its menu) sets the note's reminder:
-  in an hour, this evening, tomorrow morning, next Monday or a day and time you choose, once or
-  every day, weekday, week, month or year. When it rings, the note comes forward with a bar on
-  top: **Done**, or **Remind me again** to put it off. While editing, `Ctrl+Shift+R` writes a
-  reminder into the line (`⏰2026-11-02 09:00`), so one note can hold several.
-- **Reminders ring while Stickle is running.** Those that came while it was off, or while the
-  computer slept, are listed as **missed reminders** when it starts, each saying how long ago.
-- **Other calendars**: a reminder can follow the (Korean) lunar calendar, the Chinese lunar,
-  Hebrew, Islamic (Umm al-Qura), Persian, Ethiopian, Julian, Indian national or Bengali
-  calendar, and repeat by it. When a day does not come in some year or may come a day early,
-  it rings on the earlier side.
-- **Secret notes**: **Make it a secret note…** in the note menu keeps the note's text
-  encrypted with the secret notes' password, under a title you give it. The text stays
-  covered until you double-click the note (or press `Enter`) and type the password, and is
-  covered again after a few minutes left alone (**Settings → Protection**). Forgot the
-  password? **I forgot the password** takes your recovery key and sets a new one, so secret
-  notes are turned on only once the recovery key is kept. **Export all notes…** asks whether
-  secret notes go out locked or in the clear.
-- **Protection** in Settings: make a new recovery key, or set a **spare password** to
-  remember in case you forget where you put the recovery key; it opens your notes too.
-  Stickle Manager tells you once when a key or password was changed on this computer.
-- **Your own colours**: up to 12 more colours under the note menu's colours (**Settings →
-  Notes**). **Give new notes a random colour** picks any colour but the one used just before.
-  `Ctrl+Shift+]` and `Ctrl+Shift+[` step through a note's colours.
-- **Out of the way of full screen**: while a slide show, a video or a game fills a screen, the
-  notes on it go out of sight and come back when it ends; a reminder meanwhile comes as a
-  system notification. **Full-screen exceptions…** keeps notes up over the programs you list.
-  Windows and Linux with X11 only: under Wayland, use **Hide all notes for now** instead.
-- **Bring a Stickle export back in**, on another computer or after a reinstall: **Data →
-  Bring notes in from another app… → Stickle export…** and the export's folder. Notes come
-  with their colours, categories, marks and reminders, and your own colours too; settings,
-  places on screen and passwords stay behind. Secret notes exported locked come in with the
-  secret notes' password or the recovery key of the day they were exported. Notes brought in
-  once are not brought in again.
-- Notes made with an earlier preview (0.1.2 to 0.5.1) open as they were: just replace the
+- **Sync (a preview feature)**: **Settings → Connections → Turn on sync…** connects Stickle
+  straight to your OneDrive (a personal Microsoft account), your Dropbox or a WebDAV server (a
+  Synology NAS, Nextcloud and the like). You sign in to OneDrive or Dropbox on that cloud's own
+  sign-in page in your browser, so Stickle never sees that password. Your notes go to a Stickle
+  folder in the cloud with their colours, places, reminders, categories and marks, the trash
+  and secret notes. They are encrypted on your computer before they are sent, so the cloud
+  only ever holds encrypted files. Being a preview, the way sync keeps them may change before
+  1.0 (see "What a preview is, and is not" below). The
+  [sync guide](https://stickle.linkro.co/en/guide/sync) goes through it cloud by cloud.
+- **On your other computers**, choose **Settings → Connections → Turn on sync…** too, and enter
+  your recovery key or spare password once. If a computer already has notes of its own, **Merge (recommended)** keeps
+  them along with the cloud's, and **Keep only the cloud notes…** deletes them and brings in
+  the cloud's, after making a backup.
+- **No change is lost**: when two computers change the same note before it syncs, as while one
+  of them is offline, the note keeps the text changed last, and a **conflict copy** beside it keeps the other, with **Use
+  this text** and **Keep both**. A note you are editing takes changes from other computers
+  once you finish. When a lot of notes would be deleted or changed at once, Stickle stops and
+  asks first.
+- **Settings → Connections** shows which computers sync and what this one is called, sets
+  how often to get changes, and lists every address Stickle connects to; **Sync now** syncs at
+  once. On a **metered connection**, Stickle can get changes less often, or only when you
+  choose **Sync now**. Settings marked **All computers** are the same on every computer. The
+  tray icon and Stickle Manager show how syncing is going.
+- **Earlier versions**: when you change a note, the text it had before is kept.
+  **Earlier versions…** in the note's menu (or in Stickle Manager) shows those texts, and
+  **Restore this version** puts one back. Each computer keeps its own, unsynced, for 30 days
+  and up to 50 per note.
+- **Note places for each number of monitors**: a note remembers where it was with one monitor
+  and with two, so a laptop on a desk and on the go each keep their own layout.
+- Notes made with an earlier preview (0.1.2 to 0.6) open as they were: just replace the
   program. A copy of the notes from before is kept in the `backups` folder where the notes are
   (`%APPDATA%\Stickle\backups` on Windows, `~/.local/share/stickle/backups` on Linux).
 
+0.6 brought reminders, once or repeating or written in a line of a note, on the lunar and other
+calendars too; secret notes behind a password of their own; a Settings window, with a spare
+password beside the recovery key; colours of your own; notes that step aside for full-screen
+programs; and bringing a Stickle export back in.
 0.5 brought daily backups you can go back to (**Data → Restore from a backup…**), export of
 every note as Markdown and JSON, notes brought in from Microsoft Sticky Notes and other
 sticky-note apps, pasting with formatting, notes that line up when resized too, reporting a
@@ -175,19 +172,30 @@ Stickle works the same way everywhere, except for what the system itself decides
 - **Starting at login** is off at first in the unsigned Windows zip (see above) and on in the
   Microsoft Store version and on Linux. The Store version does not check for new versions:
   the Store updates it. Only the AppImage offers to add Stickle to the application list.
+- **Stickle's data folder inside a cloud program's folder** (see below) is noticed on Windows
+  in OneDrive, Dropbox, Google Drive and iCloud Drive folders, and on Linux only in Dropbox's
+  and the onedrive client's.
 
 What a preview is, and is not:
 
-- Notes are kept on this computer only, encrypted, with a week of daily backups on the same
-  computer. There is no syncing yet, so a backup does not survive losing the computer: export
-  your notes now and then to keep a copy elsewhere.
+- Notes are kept on your computer, encrypted, with a week of daily backups on the same
+  computer, and with sync on, in your cloud too. Without sync, a backup does not survive losing
+  the computer: export your notes now and then to keep a copy elsewhere.
+- Sync is a preview feature, and the way it keeps notes in the cloud may change before 1.0. A
+  newer Stickle converts it by itself, and your other computers carry on once they update.
+- Don't keep Stickle's data folder, or a portable Stickle, inside a folder that a cloud program
+  syncs (a Desktop that OneDrive backs up, a Dropbox folder, or one that rclone or another
+  tool keeps in step with a cloud): the program can upload or replace a file while Stickle is
+  saving it and damage your notes. Stickle tells you once when it finds itself in such a
+  folder. To use your notes on several computers, use Stickle's own sync.
 - Later versions are meant to open notes made with a preview, but the way notes are stored
   may still change, and a preview can have bugs. Keep anything important elsewhere too.
 
 ## Help test
 
 Reports from real computers are the most useful help right now, especially from macOS,
-KDE, less common Linux distributions, input methods, and multi-monitor or high-DPI setups.
+KDE, less common Linux distributions, input methods, multi-monitor or high-DPI setups, and
+sync with WebDAV servers other than a Synology NAS.
 [Open an issue](https://github.com/linkro-app/Stickle/issues/new) and include:
 
 - your operating system and version, and on Linux your desktop (GNOME, KDE, …) and input method;

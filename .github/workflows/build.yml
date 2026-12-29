@@ -189,7 +189,7 @@ jobs:
           case "$GITHUB_REF_NAME" in
             *-*)
               flags="--prerelease"
-              notes="Preview build for trying Stickle out. It keeps notes on this computer only: there is no syncing yet, and later versions may change how notes are stored.
+              notes="Preview build for trying Stickle out. A preview can have bugs, and later versions may change how notes are stored, on your computer and in the cloud they sync with: keep anything important elsewhere too.
 
           $notes"
               ;;
